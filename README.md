@@ -1,6 +1,8 @@
 # pi-permission-modes
 
-[![CI](https://github.com/wynainfo/pi-permission-modes/actions/workflows/ci.yml/badge.svg)](https://github.com/wynainfo/pi-permission-modes/actions/workflows/ci.yml)
+> Fork of [wynainfo/pi-permission-modes](https://github.com/wynainfo/pi-permission-modes), published as `@peterwwillis/pi-permission-modes`.
+
+[![CI](https://github.com/peterwwillis/pi-permission-modes/actions/workflows/ci.yml/badge.svg)](https://github.com/peterwwillis/pi-permission-modes/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Switchable, **user-definable** permission modes for the [pi](https://pi.dev)
@@ -16,7 +18,7 @@ boundaries so it works within them, and every blocked step points at the
 documentation that explains it. **Linux** (including WSL2), **macOS** and
 **Windows** are supported.
 
-![pi in Build mode asking before a read outside the project: Allow once, Allow for session, Deny, Deny and block; the footer shows the sandboxed mode, the filtered network and two background shells](https://raw.githubusercontent.com/wynainfo/pi-permission-modes/main/misc/screenshot-pi-permission-modes.png)
+![pi in Build mode asking before a read outside the project: Allow once, Allow for session, Deny, Deny and block; the footer shows the sandboxed mode, the filtered network and two background shells](https://raw.githubusercontent.com/peterwwillis/pi-permission-modes/main/misc/screenshot-pi-permission-modes.png)
 
 The complete reference lives in [`docs/`](docs/index.md) and ships with the
 extension, so the agent can read it too. [SECURITY.md](SECURITY.md) has the
@@ -26,7 +28,7 @@ threat model, [CHANGELOG.md](CHANGELOG.md) the releases, and
 ## Quick start
 
 ```bash
-pi install npm:pi-permission-modes
+pi install npm:@peterwwillis/pi-permission-modes
 ```
 
 On **Linux** (including **WSL2**) the sandbox also needs three system packages
@@ -54,10 +56,10 @@ provided by the host. Node 22.12 or newer is required (pi itself needs
 
 ### Other install methods
 
-- `pi install git:github.com/wynainfo/pi-permission-modes` - straight from GitHub (the latest release)
-- `pi install npm:pi-permission-modes@2.7.0` - pin a version (`pi update --extensions` won't advance it)
-- `pi install git:github.com/wynainfo/pi-permission-modes@dev` - the development branch; may break between releases
-- `pi install -l npm:pi-permission-modes` - project-local install (`.pi/npm/`, shareable with your team)
+- `pi install git:github.com/peterwwillis/pi-permission-modes` - straight from GitHub (the latest release)
+- `pi install npm:@peterwwillis/pi-permission-modes@2.8.0` - pin a version (`pi update --extensions` won't advance it)
+- `pi install git:github.com/peterwwillis/pi-permission-modes@dev` - the development branch; may break between releases
+- `pi install -l npm:@peterwwillis/pi-permission-modes` - project-local install (`.pi/npm/`, shareable with your team)
 - `pi update --extensions` - pull the latest release, whichever way you installed
 
 ### Platform notes
@@ -236,7 +238,7 @@ Build its own network allowlist and asks before every `rm`:
 
 ```jsonc
 {
-  "$schema": "https://raw.githubusercontent.com/wynainfo/pi-permission-modes/main/schemas/permission-mode.schema.json",
+  "$schema": "https://raw.githubusercontent.com/peterwwillis/pi-permission-modes/main/schemas/permission-mode.schema.json",
   "defaultMode": "default",
   "cycleOrder": ["default", "plan", "build", "auto", "yolo"],
   "statusFormat": "%m (%M) | Network: %n (%N)", // optional full footer replacement
@@ -327,6 +329,6 @@ persistence still writes concrete values into `modes.<name>`.
 
 - Temporarily: launch pi with `--no-extensions` (disables all), or `--no-sandbox`
   to keep the modes but drop OS sandboxing.
-- Permanently: `pi remove npm:pi-permission-modes` (or
-  `git:github.com/wynainfo/pi-permission-modes`, matching how you installed
+- Permanently: `pi remove npm:@peterwwillis/pi-permission-modes` (or
+  `git:github.com/peterwwillis/pi-permission-modes`, matching how you installed
   it) - or remove the entry from your pi settings.

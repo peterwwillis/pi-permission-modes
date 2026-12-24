@@ -82,6 +82,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `/plan approve [mode]`. Plans are still tracked and persisted.
 
 ### Changed
+- The package is published as `@peterwwillis/pi-permission-modes` from the
+  fork at `github.com/peterwwillis/pi-permission-modes`; README, docs and
+  package metadata point at the fork and note the upstream project.
 - The stock `cycleOrder` is `default, plan, build, auto, yolo`. A global
   config that pins its own order keeps it; the defaults audit names the
   change once.
