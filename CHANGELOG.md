@@ -58,6 +58,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   entry `$SSH_AUTH_SOCK` opens the ssh-agent, so git over SSH works with
   keys held by the agent while `~/.ssh` stays masked. Global config only;
   a project may remove entries. `docs/sandbox.md`, "Unix sockets".
+- **`/plan approve <mode>`** approves the pending plan into any defined mode,
+  not only `plan.approveMode`, with the same checks (plan unchanged since
+  shown, awaited switch, `perm-plan` entry, approval message). An unknown
+  mode is refused.
+- **`plan.approvePrompt`** (global, default `true`). `false` turns off the
+  end-of-run Accept/Decline prompt and the confirm on switching into the
+  approve mode, so another extension can show its own menu and approve with
+  `/plan approve [mode]`. Plans are still tracked and persisted.
 
 ### Changed
 - The stock `cycleOrder` is `default, plan, build, auto, yolo`. A global
