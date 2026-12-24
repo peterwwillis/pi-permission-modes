@@ -10,7 +10,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Automated CI and releases.** Pull requests and `dev` pushes run `test` and
   `typecheck` in GitHub Actions; merges to `main` pass the same gate and then
   cut the next release automatically from `CHANGELOG.md` (a
-  `BREAKING CHANGE` marker -> major, `### Added` -> minor, otherwise patch).
+  `BREAKING CHANGE:` entry line or `### Breaking` section -> major,
+  `### Added` -> minor, otherwise patch).
   The workflow updates
   `package.json`/`package-lock.json` and the changelog, commits and tags
   `vX.Y.Z`, publishes a GitHub Release, and publishes the npm package with
@@ -113,6 +114,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The release workflow no longer mistakes a prose mention of the
+  `BREAKING CHANGE` marker in the changelog for a breaking change, and pushes
+  the release commit and tag in one atomic push so a rejected tag cannot leave
+  a release commit behind on `main`.
 - **Harmless `com.apple.GSSCred` lookup noise filtered from
   `<sandbox_violations>`.** On macOS each local Postgres connection made
   libpq probe GSSAPI, denied by `sandbox-exec` and transparently recovered

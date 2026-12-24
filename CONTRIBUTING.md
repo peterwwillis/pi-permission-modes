@@ -58,9 +58,10 @@ workflow, so the same `test` and `typecheck` gate must pass, then runs
 
 - **Version policy.** The latest `vX.Y.Z` tag is the baseline. If `package.json`
 is already newer than that tag, its version is used as-is. Otherwise the
-`## [Unreleased]` section decides: `BREAKING CHANGE` (or `BREAKING-CHANGE`)
-means a major bump, any `### Added` entry means a minor bump, and changes only
-under `Changed`, `Fixed`, `Security` (or other sections) mean a patch bump. An
+`## [Unreleased]` section decides: an entry line beginning with
+`BREAKING CHANGE:` / `BREAKING-CHANGE:` (or a `### Breaking` section) means a
+major bump, any `### Added` entry means a minor bump, and changes only under
+`Changed`, `Fixed`, `Security` (or other sections) mean a patch bump. An
 empty `Unreleased` section skips the release, as does a `HEAD` commit that is
 already `chore(release): ...`, an existing tag for the planned version, or a
 `package.json` older than the latest tag.

@@ -14,7 +14,9 @@ import { fileURLToPath } from "node:url";
 const BOT_NAME = "github-actions[bot]";
 const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/;
-const BREAKING_RE = /\bBREAKING[ -]CHANGE\b/;
+// Only an entry that *starts* with the marker (or a `### Breaking` section)
+// counts; a prose mention inside another bullet must not force a major bump.
+const BREAKING_RE = /^(?:[-*]\s+)?(?:\*\*)?BREAKING[ -]CHANGE\b/m;
 
 export function parseVersion(value) {
   const match = SEMVER_RE.exec(String(value).trim());
@@ -86,6 +88,7 @@ export function parseChangelog(text) {
   const content = body.slice(bodyStart, bodyEnd);
   const parsedSubsections = subsections(content);
   const added = parsedSubsections.find((section) => section.title === "added");
+  const breaking = parsedSubsections.find((section) => section.title === "breaking");
   return {
     lines,
     start,
@@ -94,7 +97,7 @@ export function parseChangelog(text) {
     content,
     hasEntries: hasEntries(content),
     hasAddedEntries: Boolean(added && hasEntries(added.lines)),
-    hasBreaking: BREAKING_RE.test(content.join("\n")),
+    hasBreaking: BREAKING_RE.test(content.join("\n")) || Boolean(breaking && hasEntries(breaking.lines)),
   };
 }
 
