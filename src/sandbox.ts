@@ -872,7 +872,7 @@ type WindowsProfileGrant = Awaited<ReturnType<SandboxRuntime["getWindowsProfileR
 export const WINDOWS_REINSTALL_WARN = "Windows sandbox set up by another release (/sandbox install)";
 /** Footer reason while the install's profile read grant is one the runtime refuses to rely on. */
 export const WINDOWS_PROFILE_GRANT_WARN = "Windows sandbox: profile read grant needs /sandbox install";
-/** Footer reason when the mode's write roots collide with the grant's exclusions (the runtime would refuse the session). */
+/** Footer reason when the mode's write roots collide with the grant's exclusions or with its ungranted temporary directory (the runtime would refuse the session). */
 export const WINDOWS_PROFILE_CONFLICT_WARN = "Windows sandbox off: a write root holds a protected store";
 
 /** What `windowsSetup("install")` passes on; the UI asks the questions. */
@@ -1819,7 +1819,7 @@ export class SandboxController {
     exclusionReads: string[];
     /** Windows: denies inside the profile the grant does not record (several seconds each at every initialize and reset). */
     costly: string[];
-    /** Windows: write roots the profile read grant refuses (a protected store there or beneath). */
+    /** Windows: write roots the profile read grant refuses (a protected store there or beneath, or the temporary directory itself or a folder above it). */
     writeConflicts: string[];
   } {
     const win = this.win;
