@@ -85,6 +85,17 @@ export function pathPartOfToken(tok: string): string {
 }
 
 /**
+ * Short option letters that take an argument when clustered (`-vf FILE`).
+ * The first such letter in a cluster decides what the rest of the cluster
+ * is: attached argument (`-e/pattern`) or the next word (`-ve /pattern`).
+ */
+interface ShortOpts {
+  script: string;
+  file: string;
+  value: string;
+}
+
+/**
  * Programs whose program text is passed as an argument: a sed address like
  * `/git-authentication/,/^## /p`, an awk pattern `/x/ {print}` or a grep
  * pattern `/.venv/` starts with a slash but names no path. `scriptOpt`
@@ -94,18 +105,47 @@ export function pathPartOfToken(tok: string): string {
  * argument for something that is no path (a field separator, an assignment,
  * a match glob); `positional` says the first non-option argument is the program when
  * no script option and no `-f` file was given (perl and ruby take a script
- * FILE there, which is a path and stays judged).
+ * FILE there, which is a path and stays judged). `short` covers clustered
+ * short options for grep/rg so `-vf FILE` and `-ev FILE` mean what getopt means.
  */
-const SCRIPT_PROGRAMS: Record<string, { scriptOpt: RegExp; fileOpt: RegExp; valueOpt: RegExp; positional: boolean }> = {
+const SCRIPT_PROGRAMS: Record<string, { scriptOpt: RegExp; fileOpt: RegExp; valueOpt: RegExp; positional: boolean; short?: ShortOpts }> = {
   sed: { scriptOpt: /^(-[a-zA-Z]*e|--expression)$/, fileOpt: /^(-f|--file)$/, valueOpt: /^(-l|--line-length)$/, positional: true },
   awk: { scriptOpt: /^(-[a-zA-Z]*e|--source)$/, fileOpt: /^(-f|--file)$/, valueOpt: /^(-F|-v|--assign|--field-separator)$/, positional: true },
   perl: { scriptOpt: /^-[a-zA-Z0-9]*[eE]$/, fileOpt: /^-I$/, valueOpt: /^$/, positional: false },
   ruby: { scriptOpt: /^-[a-zA-Z0-9]*e$/, fileOpt: /^-I$/, valueOpt: /^$/, positional: false },
-  grep: { scriptOpt: /^(-[a-zA-Z]*e|--regexp)$/, fileOpt: /^(-f|--file)$/, valueOpt: /^(--exclude|--include|--exclude-dir)$/, positional: true },
-  rg: { scriptOpt: /^(-[a-zA-Z]*e|--regexp)$/, fileOpt: /^(-f|--file)$/, valueOpt: /^(-g|--glob|--iglob|--exclude|--include)$/, positional: true },
+  grep: {
+    scriptOpt: /^--regexp$/,
+    fileOpt: /^(--file|--exclude-from)$/,
+    valueOpt: /^(--exclude|--include|--exclude-dir|--after-context|--before-context|--context|--max-count|--directories|--devices|--binary-files|--label|--group-separator)$/,
+    positional: true,
+    short: { script: "e", file: "f", value: "ABCmdD" },
+  },
+  rg: {
+    scriptOpt: /^--regexp$/,
+    fileOpt: /^(--file|--ignore-file|--pre)$/,
+    valueOpt: /^(--glob|--iglob|--exclude|--include|--type|--type-not|--type-add|--type-clear|--max-count|--max-depth|--max-columns|--max-filesize|--after-context|--before-context|--context|--encoding|--engine|--sort|--sortr|--color|--colors|--path-separator|--threads|--replace|--pre-glob|--field-context-separator|--field-match-separator|--context-separator|--hyperlink-format|--size|--dfa-size-limit|--regex-size-limit)$/,
+    positional: true,
+    short: { script: "e", file: "f", value: "gABCmjdMErtT" },
+  },
 };
 for (const a of ["gawk", "mawk", "nawk"]) SCRIPT_PROGRAMS[a] = SCRIPT_PROGRAMS.awk;
 for (const a of ["egrep", "fgrep"]) SCRIPT_PROGRAMS[a] = SCRIPT_PROGRAMS.grep;
+
+/** `--long=value` options whose value is program text or otherwise no path. */
+const NON_PATH_EQ_RE = /^--(expression|source|regexp|glob|iglob|exclude-dir|exclude|include|after-context|before-context|context|max-count|max-depth|max-columns|max-filesize|directories|devices|binary-files|label|group-separator|type-add|type-not|type-clear|type|encoding|engine|sortr|sort|colors|color|colour|colours|path-separator|threads|replace|pre-glob|field-context-separator|field-match-separator|context-separator|hyperlink-format|size|dfa-size-limit|regex-size-limit)=/;
+
+/** What a single-dash short-option cluster does: an argument option or plain flags. */
+function shortCluster(a: string, short: ShortOpts): { kind: "script" | "file" | "value"; attached: string } | { kind: "flags" } | undefined {
+  if (!/^-[A-Za-z0-9]/.test(a) || a.startsWith("--")) return undefined;
+  for (let k = 1; k < a.length; k++) {
+    const ch = a[k];
+    const attached = a.slice(k + 1);
+    if (short.script.includes(ch)) return { kind: "script", attached };
+    if (short.file.includes(ch)) return { kind: "file", attached };
+    if (short.value.includes(ch)) return { kind: "value", attached };
+  }
+  return { kind: "flags" };
+}
 
 /**
  * The arguments of `name` that may name paths: the program text of a script
@@ -120,19 +160,50 @@ export function pathArgs(name: string, args: readonly string[]): string[] {
   let positionalSeen = false;
   let i = 0;
   // Pass one: does a script option or a script file appear anywhere? Then
-  // the first positional is an input file, not the program.
-  for (const a of args) if (prog.scriptOpt.test(a) || /^(-f|--file)$/.test(a) || /^--(expression|source|file|regexp)=/.test(a)) scriptGiven = true;
+  // the first positional is an input file, not the program. A `-f` cluster
+  // (`-vf FILE`) supplies the patterns just like `-f FILE`.
+  for (const a of args) {
+    if (prog.scriptOpt.test(a) || /^(-f|--file)$/.test(a) || /^--(expression|source|file|regexp)=/.test(a)) scriptGiven = true;
+    else if (prog.short) {
+      const c = shortCluster(a, prog.short);
+      if (c && (c.kind === "script" || c.kind === "file")) scriptGiven = true;
+    }
+  }
   while (i < args.length) {
     const a = args[i];
     if (a === "--") {
-      out.push(...args.slice(i + 1));
+      // After `--` nothing is an option any more, but the program text still
+      // takes the first positional slot (`sed -- /x/p file`, `grep -- /x/ file`).
+      let rest = args.slice(i + 1);
+      if (prog.positional && !scriptGiven && !positionalSeen && rest.length > 0) {
+        positionalSeen = true;
+        rest = rest.slice(1);
+      }
+      out.push(...rest);
       break;
+    }
+    if (prog.short) {
+      const c = shortCluster(a, prog.short);
+      if (c && c.kind === "script") {
+        i += c.attached ? 1 : 2; // the pattern is text, not a path
+        continue;
+      }
+      if (c && c.kind === "value") {
+        i += c.attached ? 1 : 2; // e.g. `-m 1`, `-g '*.ts'`
+        continue;
+      }
+      if (c && c.kind === "file") {
+        if (c.attached) out.push(c.attached); // `-f/etc/patterns` names a path: judged
+        else out.push(a, ...(i + 1 < args.length ? [args[i + 1]] : []));
+        i += c.attached ? 1 : 2;
+        continue;
+      }
     }
     if (prog.scriptOpt.test(a)) {
       i += 2; // the option and the program text
       continue;
     }
-    if (/^--(expression|source|regexp|glob|iglob|exclude|include|exclude-dir)=/.test(a)) {
+    if (NON_PATH_EQ_RE.test(a)) {
       i += 1;
       continue;
     }

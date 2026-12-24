@@ -52,10 +52,17 @@ test("fallback: a script program's quoted text is not a path, its files are", ()
   assert.equal(bashConfirmReason("grep -ve '/etc/x' file.txt", ROOT), undefined);
   assert.equal(bashConfirmReason("grep --exclude=/.venv/ pat file.txt", ROOT), undefined);
   assert.equal(bashConfirmReason("rg --glob '/etc/x' pat", ROOT), undefined);
+  assert.equal(bashConfirmReason("grep -m 1 '/.venv/' file.txt", ROOT), undefined);
+  assert.equal(bashConfirmReason("grep -- '/.venv/' file.txt", ROOT), undefined);
   assert.match(bashConfirmReason("sed -n p /etc/passwd", ROOT) ?? "", /path outside project: \/etc\/passwd/);
   assert.match(bashConfirmReason("sed -n '/x/p' network.md; cat /etc/hosts", ROOT) ?? "", /path outside project: \/etc\/hosts/);
   assert.match(bashConfirmReason("awk -f /etc/prog.awk x", ROOT) ?? "", /path outside project: \/etc\/prog\.awk/);
   assert.match(bashConfirmReason("grep --regexp=/x /etc/passwd", ROOT) ?? "", /path outside project: \/etc\/passwd/);
+  assert.match(bashConfirmReason("grep -ev /etc/passwd", ROOT) ?? "", /path outside project: \/etc\/passwd/);
+  assert.match(bashConfirmReason("grep -vf /etc/patterns file.txt", ROOT) ?? "", /path outside project: \/etc\/patterns/);
+  assert.match(bashConfirmReason("grep --exclude-from /etc/patterns pat file.txt", ROOT) ?? "", /path outside project: \/etc\/patterns/);
+  assert.match(bashConfirmReason("rg --ignore-file /etc/ignore pat file.txt", ROOT) ?? "", /path outside project: \/etc\/ignore/);
+  assert.match(bashConfirmReason("rg --pre /tmp/evil pat file.txt", ROOT) ?? "", /path outside project: \/tmp\/evil/);
 });
 
 test("sandbox-writable roots are in-bounds for the heuristic too (parity with the AST path)", () => {

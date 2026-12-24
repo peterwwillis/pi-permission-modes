@@ -64,7 +64,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   path outside the project. The pattern (first positional argument, `-e` /
   `--regexp`, `--exclude` / `--include` / `--exclude-dir` globs) is no
   longer path-checked, like the `sed`/`awk` program text; the file operands
-  and `-f`/`--file` arguments still are.
+  and `-f`/`--file`/`--exclude-from`/`--ignore-file` arguments still are
+  (including combined short flags such as `-vf FILE`).
 
 ## [2.7.2]
 

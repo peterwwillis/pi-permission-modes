@@ -346,8 +346,19 @@ test("outsideReasonFromCommands: normalized tokens, glued flag values, bare cd, 
   assert.equal(outsideReasonFromCommands([bc("grep", "-e", "a/b", "file")], root), undefined);
   assert.equal(outsideReasonFromCommands([bc("grep", "-v", "/.venv/", "file")], root), undefined); // pattern, not a path
   assert.equal(outsideReasonFromCommands([bc("grep", "--exclude=/.venv/", "pat", "file")], root), undefined);
+  assert.equal(outsideReasonFromCommands([bc("grep", "-m", "1", "/.venv/", "file")], root), undefined); // option value is not the pattern
+  assert.equal(outsideReasonFromCommands([bc("grep", "-e/foo", "file")], root), undefined);
+  assert.equal(outsideReasonFromCommands([bc("grep", "--", "/.venv/", "file")], root), undefined);
+  assert.equal(outsideReasonFromCommands([bc("rg", "-g/etc/x", "pat")], root), undefined);
   assert.match(outsideReasonFromCommands([bc("grep", "pat", "/etc/passwd")], root) ?? "", /path outside project/); // the file operand stays judged
   assert.match(outsideReasonFromCommands([bc("grep", "--regexp=/x", "/etc/passwd")], root) ?? "", /path outside project/);
+  assert.match(outsideReasonFromCommands([bc("grep", "-ev", "/etc/passwd")], root) ?? "", /path outside project/); // -e pattern v, /etc/passwd is a file
+  assert.match(outsideReasonFromCommands([bc("grep", "-vf", "/etc/patterns", "file")], root) ?? "", /\/etc\/patterns/); // combined flags: -f file judged
+  assert.match(outsideReasonFromCommands([bc("grep", "--exclude-from", "/etc/patterns", "pat", "file")], root) ?? "", /\/etc\/patterns/);
+  assert.match(outsideReasonFromCommands([bc("grep", "--exclude-from=/etc/patterns", "pat", "file")], root) ?? "", /\/etc\/patterns/);
+  assert.match(outsideReasonFromCommands([bc("rg", "--ignore-file", "/etc/ignore", "pat", "file")], root) ?? "", /\/etc\/ignore/);
+  assert.match(outsideReasonFromCommands([bc("rg", "--pre", "/tmp/evil", "pat", "file")], root) ?? "", /\/tmp\/evil/);
+  assert.match(outsideReasonFromCommands([bc("rg", "-f/etc/patterns", "file")], root) ?? "", /\/etc\/patterns/);
 });
 
 test("analyzeBash: real grammar sees redirects, heredoc scripts, eval, and find -exec (skips if WASM absent)", async () => {
