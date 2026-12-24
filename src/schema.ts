@@ -93,6 +93,9 @@ export const FILE_SURFACES: Surface[] = [
   "bash",
 ];
 
+/** The longest mode `description` kept. */
+export const MAX_MODE_DESCRIPTION = 160;
+
 /** Footer label colors (semantic theme tokens, no icons). */
 export type ModeColor =
   | "muted"
@@ -216,6 +219,12 @@ export interface GroupDef {
 export interface ModeDef {
   label: string;
   color: ModeColor;
+  /**
+   * One line saying what the mode is for (at most MAX_MODE_DESCRIPTION
+   * characters). Shown by `/perm list` and given to the model with the mode.
+   * Global config only: a project file must not put text in front of the model.
+   */
+  description?: string;
   /**
    * Optional system-prompt injected via before_agent_start while this mode is
    * active. The sentinel `"@plan"` is resolved at runtime to the date-stamped

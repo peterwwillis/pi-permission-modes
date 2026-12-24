@@ -40,6 +40,7 @@ import {
   MACOS_KEYS,
   type MacosOptions,
   type GroupDef,
+  MAX_MODE_DESCRIPTION,
   type ModeDef,
   type PatternValue,
   PLAN_PROMPT_SENTINEL,
@@ -442,6 +443,21 @@ function cleanPermission(raw: unknown, where: string, onError: OnError, allowRea
 // Global (full-authority) merge
 // ---------------------------------------------------------------------------
 
+/** A mode's `description`: one trimmed line of at most MAX_MODE_DESCRIPTION characters, or undefined with a warning. */
+function sanitizeDescription(raw: unknown, where: string, onError: OnError): string | undefined {
+  if (typeof raw !== "string") {
+    onError(`permission-mode: ignoring description in ${where}: must be a string`);
+    return undefined;
+  }
+  const line = raw.replace(/\s+/g, " ").trim();
+  if (!line) return undefined;
+  if (line.length > MAX_MODE_DESCRIPTION) {
+    onError(`permission-mode: description in ${where} is ${line.length} chars; truncating to ${MAX_MODE_DESCRIPTION}`);
+    return line.slice(0, MAX_MODE_DESCRIPTION);
+  }
+  return line;
+}
+
 function mergeMode(base: ModeDef, over: Partial<ModeDef>, where: string, onError: OnError): ModeDef {
   const overExtends = over.extends;
   const baseExtends = base.extends;
@@ -460,6 +476,7 @@ function mergeMode(base: ModeDef, over: Partial<ModeDef>, where: string, onError
     const merged = {
       label: rest.label ?? base.label,
       color: rest.color ?? base.color,
+      description: rest.description ?? base.description,
       systemPrompt: rest.systemPrompt ?? base.systemPrompt,
       injectSandboxInfo: rest.injectSandboxInfo ?? base.injectSandboxInfo,
       hideTools: rest.hideTools ?? base.hideTools,
@@ -769,6 +786,11 @@ function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeCon
     const ext = sanitizeExtends(raw.extends, where, onError);
     if (ext !== undefined) m.extends = ext;
     else delete m.extends;
+    if (raw.description !== undefined) {
+      const d = sanitizeDescription(raw.description, where, onError);
+      if (d === undefined) delete m.description;
+      else m.description = d;
+    }
     if (hasMode(modes, name)) {
       modes[name] = mergeMode(modes[name], m, where, onError);
     } else {
@@ -1080,6 +1102,9 @@ function applyProject(config: PermissionModeConfig, project: unknown, onError: O
       if (raw.permission !== undefined) {
         // Attach as a most-restrictive overlay - provably tighten-only.
         base.projectOverlay = cleanPermission(raw.permission, where, onError, false) as ModeDef["permission"];
+      }
+      if ((raw as { description?: unknown }).description !== undefined) {
+        onError(`permission-mode: ${where}: project config cannot set description; ignoring (see ${docRef("projectConfig")})`);
       }
       // label/color/systemPrompt/hideTools/bypassProtectedPaths from a project are
       // ignored: they're cosmetic or could loosen, neither of which a project may do.

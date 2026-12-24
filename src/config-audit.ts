@@ -72,7 +72,8 @@ export const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) 
 /**
  * Flatten a config into the leaves the audit compares: `defaultMode`,
  * `cycleOrder`, and per mode/group each direct field plus each key under
- * `sandbox` and `permission`. Only keys present in `raw` are yielded.
+ * `sandbox` and `permission`. Only keys present in `raw` are yielded. A mode's
+ * `description` is text, not behavior, so a changed one is never reported.
  */
 export function configLeaves(raw: unknown): Map<string, unknown> {
   const out = new Map<string, unknown>();
@@ -81,6 +82,7 @@ export function configLeaves(raw: unknown): Map<string, unknown> {
   const addEntry = (prefix: string, entry: unknown): void => {
     if (!isObject(entry)) return;
     for (const [k, v] of Object.entries(entry)) {
+      if (k === "description") continue; // text, not behavior: never audited
       if ((k === "sandbox" || k === "permission") && isObject(v)) {
         for (const [k2, v2] of Object.entries(v)) out.set(`${prefix}.${k}.${k2}`, v2);
       } else {

@@ -7,6 +7,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Mode `description`.** One line (at most 160 characters) saying what a
+  mode is for. `/perm list` shows every mode with its description, marks
+  the current one and names the off-cycle ones; the model gets it while the
+  mode is active, as `Permission mode: <label>. <description>` at the top of
+  the steering section. Global config only: a project file can't set it.
+  The stock modes ship one each; the defaults audit ignores descriptions.
 - **Reusable permission groups (`groups` + `extends`).** A top-level `groups`
   map holds named permission fragments (same vocabulary as a mode, all
   optional); each mode lists the groups it composes in `extends` (in order,
