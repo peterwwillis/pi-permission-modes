@@ -7,6 +7,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Reusable permission groups (`groups` + `extends`).** A top-level `groups`
+  map holds named permission fragments (same vocabulary as a mode, all
+  optional); each mode lists the groups it composes in `extends` (in order,
+  later groups win, the mode's own fields win over all). Pattern maps on the
+  same surface concatenate in layer order (mode-own entries last) instead of
+  the later map dropping the earlier one; shorthand actions still replace
+  wholesale and sandbox lists are never unioned. Groups may themselves
+  extend other groups. Unknown groups and `extends` cycles warn and are
+  ignored, never throw. The stock defaults now factor their duplicated
+  sandbox and read-tool blocks into `sandbox-base`, `sandbox-plan`,
+  `read-tools`, `ask-strict`, and `allow-all` groups with no behavior change.
+  Project configs cannot define groups or change `extends` (tighten-only).
 - **Auto mode.** A fifth stock mode between Build and YOLO: Build, but what
   Build would ask you about (a bash escape, a file tool outside the project,
   a host outside the allowlist, a web search, a first-use tool or skill) is

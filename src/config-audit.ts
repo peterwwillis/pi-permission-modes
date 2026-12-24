@@ -71,24 +71,29 @@ export const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) 
 
 /**
  * Flatten a config into the leaves the audit compares: `defaultMode`,
- * `cycleOrder`, and per mode each direct field plus each key under `sandbox`
- * and `permission`. Only keys present in `raw` are yielded.
+ * `cycleOrder`, and per mode/group each direct field plus each key under
+ * `sandbox` and `permission`. Only keys present in `raw` are yielded.
  */
 export function configLeaves(raw: unknown): Map<string, unknown> {
   const out = new Map<string, unknown>();
   if (!isObject(raw)) return out;
   for (const k of ["defaultMode", "cycleOrder"]) if (k in raw) out.set(k, raw[k]);
-  const modes = isObject(raw.modes) ? raw.modes : {};
-  for (const [name, m] of Object.entries(modes)) {
-    if (!isObject(m)) continue;
-    for (const [k, v] of Object.entries(m)) {
+  const addEntry = (prefix: string, entry: unknown): void => {
+    if (!isObject(entry)) return;
+    for (const [k, v] of Object.entries(entry)) {
       if ((k === "sandbox" || k === "permission") && isObject(v)) {
-        for (const [k2, v2] of Object.entries(v)) out.set(`modes.${name}.${k}.${k2}`, v2);
+        for (const [k2, v2] of Object.entries(v)) out.set(`${prefix}.${k}.${k2}`, v2);
       } else {
-        out.set(`modes.${name}.${k}`, v);
+        out.set(`${prefix}.${k}`, v);
       }
     }
-  }
+  };
+  const modes = isObject(raw.modes) ? raw.modes : {};
+  for (const [name, m] of Object.entries(modes)) addEntry(`modes.${name}`, m);
+  // Groups hold policy too (a `/perm init` copy keeps it there): audit them
+  // so an outdated group value is reported like an outdated mode value.
+  const groups = isObject(raw.groups) ? raw.groups : {};
+  for (const [name, g] of Object.entries(groups)) addEntry(`groups.${name}`, g);
   return out;
 }
 
@@ -161,6 +166,10 @@ export function defaultsChangedSince(
   const whole = new Set<string>();
   for (const p of new Set([...a.keys(), ...b.keys()])) {
     if (sameValue(a.get(p), b.get(p))) continue;
+    // `current.defaults` is the EXPANDED config: a group's content already
+    // shows up under the modes that extend it, so the group scaffolding
+    // (`groups.*`) and `extends` pointers are structure, not a changed field.
+    if (p.startsWith("groups.") || p.endsWith(".extends")) continue;
     const m = /^modes\.([^.]+)\./.exec(p)?.[1];
     if (m !== undefined && oldModes.has(m) !== newModes.has(m)) {
       if (!whole.has(m)) {

@@ -30,9 +30,9 @@ test("compareVersions: numeric, per component", () => {
   assert.equal(compareVersions("2.3.0-rc.1", "2.3.0"), 0); // pre-release tag ignored
 });
 
-test("configLeaves: top-level keys, mode fields, and sandbox/permission children", () => {
-  const leaves = configLeaves({ defaultMode: "x", modes: { m: { label: "L", hideTools: ["a"], sandbox: { enabled: true, network: { allowedDomains: [] } }, permission: { bash: { "*": "ask" } } } } });
-  assert.deepEqual([...leaves.keys()], ["defaultMode", "modes.m.label", "modes.m.hideTools", "modes.m.sandbox.enabled", "modes.m.sandbox.network", "modes.m.permission.bash"]);
+test("configLeaves: top-level keys, mode/group fields, and sandbox/permission children", () => {
+  const leaves = configLeaves({ defaultMode: "x", modes: { m: { label: "L", hideTools: ["a"], sandbox: { enabled: true, network: { allowedDomains: [] } }, permission: { bash: { "*": "ask" } } } }, groups: { g: { sandbox: { allowWrite: ["."] }, permission: { read: "allow" }, extends: [] } } });
+  assert.deepEqual([...leaves.keys()], ["defaultMode", "modes.m.label", "modes.m.hideTools", "modes.m.sandbox.enabled", "modes.m.sandbox.network", "modes.m.permission.bash", "groups.g.sandbox.allowWrite", "groups.g.permission.read", "groups.g.extends"]);
   assert.deepEqual(configLeaves(null).size, 0);
 });
 
@@ -64,6 +64,36 @@ test("auditStaleDefaults: stale vs redundant vs custom vs unknown", () => {
   assert.deepEqual(auditStaleDefaults(reordered, CURRENT, HISTORY), []); // equals current → silent
 });
 
+test("auditStaleDefaults: group values are audited like mode values", () => {
+  // A `/perm init` copy now keeps its policy in `groups`; an outdated group
+  // value must be reported just like an outdated mode value.
+  const withGroups = (allowWrite: string[]) => ({
+    defaultMode: "default",
+    cycleOrder: ["default"],
+    groups: { base: { sandbox: { allowWrite, denyRead: ["~/.ssh"] }, permission: { read: "allow" } } },
+    modes: { default: { label: "D", color: "muted", sandbox: { enabled: true, writable: true }, permission: { read: "ask" } } },
+  });
+  const current = { version: "2.0.0", defaults: withGroups([".", "/tmp/pi"]) };
+  const history = [{ from: "1.0.0", to: "1.2.1", defaults: withGroups([".", "/tmp"]) }];
+  const raw = { groups: { base: { sandbox: { allowWrite: [".", "/tmp"] } } } };
+  assert.deepEqual(auditStaleDefaults(raw, current, history), [
+    { path: "groups.base.sandbox.allowWrite", value: [".", "/tmp"], currentValue: [".", "/tmp/pi"], from: "1.0.0", to: "1.2.1" },
+  ]);
+  // A copy of the current groups is silent.
+  assert.deepEqual(auditStaleDefaults(withGroups([".", "/tmp/pi"]), current, history), []);
+});
+
+test("defaultsChangedSince: groups/extends scaffolding is not reported as a changed default field", () => {
+  const old = { defaultMode: "default", cycleOrder: ["default"], modes: { default: { label: "D", color: "muted", sandbox: { enabled: true, writable: true, allowWrite: ["."] } } } };
+  const cur = { defaultMode: "default", cycleOrder: ["default"], groups: { base: { sandbox: { allowWrite: ["."] } } }, modes: { default: { label: "D", color: "muted", sandbox: { enabled: true, writable: true, allowWrite: ["."] }, extends: ["base"] } } };
+  const history = [{ from: "1.0.0", to: "1.0.0", defaults: old }];
+  assert.deepEqual(defaultsChangedSince("1.0.0", { version: "2.0.0", defaults: cur }, history), []);
+  // A real change inside a group still shows up through the expanded mode.
+  const changed = JSON.parse(JSON.stringify(cur)) as typeof cur;
+  changed.modes.default.sandbox.allowWrite.push("/tmp/pi");
+  assert.deepEqual(defaultsChangedSince("1.0.0", { version: "2.0.0", defaults: changed }, history), ["modes.default.sandbox.allowWrite"]);
+});
+
 test("auditStaleDefaults: acknowledgeDefaults silences only while defaults are unchanged since then", () => {
   const raw = { modes: { default: { sandbox: { allowWrite: [".", "/tmp"] } } } };
   assert.equal(auditStaleDefaults(raw, CURRENT, HISTORY, "2.0.0").length, 0); // reviewed against current
@@ -90,7 +120,12 @@ test("shipped data: history parses, covers 2.0.0 to 2.7.2, differs from the curr
   assert.equal(history[2].to, "2.7.2"); // the Auto mode joined the defaults and the cycle in 2.8.0
   const current = { version: extensionVersion(), defaults: loadStockDefaults() };
   for (const h of history) {
-    assert.ok(defaultsChangedSince(h.from, current, history).length > 0, `history ${h.from}-${h.to} must differ from the current defaults`);
+    const changed = defaultsChangedSince(h.from, current, history);
+    assert.ok(changed.length > 0, `history ${h.from}-${h.to} must differ from the current defaults`);
+    assert.ok(
+      !changed.some((p) => p.startsWith("groups.") || p.endsWith(".extends")),
+      `group/extends scaffolding must not be reported as a changed default: ${changed.join(", ")}`,
+    );
   }
   // The real regression this exists for: a 2.2.x /perm init copy still says /tmp.
   const oldCopy = JSON.parse(JSON.stringify(history[0].defaults)) as Record<string, unknown>;
