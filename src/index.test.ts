@@ -1156,8 +1156,14 @@ test("/perm usage lists every defined mode: the cycle in order first, then modes
   }
 });
 
-test("/perm list: every mode with its description, the current one marked, no switch", { skip }, async () => {
-  const h = await setup();
+test("/perm list: every mode with its description, the current one marked, off-cycle named, no switch", { skip }, async () => {
+  const h = await setup({
+    globalConfig: {
+      modes: {
+        audit: { label: "Audit", color: "muted", description: "  Read-only\nreview.  ", sandbox: { enabled: true, writable: false }, permission: {} },
+      },
+    },
+  });
   try {
     await h.perm("list");
     assert.match(h.ctx.status, /^Default /);
@@ -1165,6 +1171,14 @@ test("/perm list: every mode with its description, the current one marked, no sw
     assert.match(out, /^Permission modes \(alt\+m cycles default → plan → build → auto → yolo\):/);
     assert.match(out, /\n▶ Default +Asks before edits/);
     assert.match(out, /\n  YOLO +No sandbox and no rules/);
+    // A mode outside the cycle is listed, named as off-cycle, with its
+    // description collapsed to one line.
+    assert.match(out, /\n  Audit +Read-only review\. \(off-cycle: \/perm audit\)/);
+
+    // Switching moves the mark.
+    await h.perm("plan");
+    await h.perm("list");
+    assert.match(h.ctx.notices.at(-1) ?? "", /\n▶ Plan Mode +Read and research only/);
   } finally {
     h.cleanup();
   }

@@ -83,6 +83,20 @@ test("auditStaleDefaults: group values are audited like mode values", () => {
   assert.deepEqual(auditStaleDefaults(withGroups([".", "/tmp/pi"]), current, history), []);
 });
 
+test("configLeaves: a mode's description is text, not behavior, so it is never audited", () => {
+  const withDesc = (d: string) => ({
+    defaultMode: "default",
+    cycleOrder: ["default"],
+    modes: { default: { label: "D", color: "muted", description: d, sandbox: { enabled: true, writable: true, allowWrite: ["."] }, permission: { read: "ask" } } },
+  });
+  assert.equal([...configLeaves(withDesc("some text")).keys()].some((k) => k.includes("description")), false);
+  // Neither an old description nor a changed one is reported.
+  const current = { version: "2.0.0", defaults: withDesc("new text") };
+  const history = [{ from: "1.0.0", to: "1.0.0", defaults: withDesc("old text") }];
+  assert.deepEqual(auditStaleDefaults({ modes: { default: { description: "old text" } } }, current, history), []);
+  assert.deepEqual(defaultsChangedSince("1.0.0", current, history), []);
+});
+
 test("defaultsChangedSince: groups/extends scaffolding is not reported as a changed default field", () => {
   const old = { defaultMode: "default", cycleOrder: ["default"], modes: { default: { label: "D", color: "muted", sandbox: { enabled: true, writable: true, allowWrite: ["."] } } } };
   const cur = { defaultMode: "default", cycleOrder: ["default"], groups: { base: { sandbox: { allowWrite: ["."] } } }, modes: { default: { label: "D", color: "muted", sandbox: { enabled: true, writable: true, allowWrite: ["."] }, extends: ["base"] } } };

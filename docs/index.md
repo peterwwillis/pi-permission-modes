@@ -27,6 +27,7 @@ model and known limitations), [CHANGELOG.md](../CHANGELOG.md),
 | `alt+m` | Cycle the permission mode (`cycleOrder`) |
 | `alt+n` | Toggle network filtering for the session (`Network: filtered` / `open`) |
 | `/perm <mode>` | Switch to a mode by name |
+| `/perm list` | List every mode with its description, marking the current one |
 | `/perm init` | Write a full copy of the stock defaults to the global config path |
 | `/perm clear-approvals` | Forget this session's "Allow for session" grants, blocks and Auto verdicts |
 | `/perm blocks`, `/perm unblock <path>` | List or lift this session's "Deny and block" paths |

@@ -112,6 +112,7 @@ the network state: `Build (sandboxed in project dir, alt+m)  Network: filtered (
 | Command | What it does |
 |---|---|
 | `alt+m`, `/perm <mode>` | Cycle or switch the mode |
+| `/perm list` | List every mode with its description, marking the current one |
 | `alt+n`, `/net ...` | Toggle network filtering; allowlist, grants, denies |
 | `/perm init` | Write a full copy of the stock defaults to the global config |
 | `/perm clear-approvals`, `/perm blocks`, `/perm unblock <path>` | Session grants and "Deny and block" paths |
