@@ -37,7 +37,7 @@ last fallback).
 | `cycleOrder` | string[] | The `alt+m` cycle order and the display order. Global only |
 | `modes` | object | Mode name to mode definition ([modes.md, Mode fields](modes.md#mode-fields)) |
 | `groups` | object | Reusable permission fragments; a mode composes them via its `extends` list ([modes.md, Groups](modes.md#groups)) |
-| `plan` | object | Plan approval: `approveMode` (default `build`) and `approveMessage` (`{path}` is replaced by the plan path). Global only ([modes.md, Approving a plan](modes.md#approving-a-plan)) |
+| `plan` | object | Plan approval: `approveMode` (default `build`), `approveMessage` (`{path}` is replaced by the plan path) and `approvePrompt` (default `true`; `false` = no Accept/Decline prompt, approve with `/plan approve [mode]`). Global only ([modes.md, Approving a plan](modes.md#approving-a-plan)) |
 | `shells` | object | Background shells: `enabled` (default true), `maxConcurrent` (default 4), `notify` (`wake`, `note`, `none`; default `wake`). A project may only tighten ([shells.md](shells.md#configuration)) |
 
 Each mode holds a `sandbox` block ([sandbox.md](sandbox.md)) and a
