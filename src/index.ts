@@ -1117,7 +1117,7 @@ export default async function (pi: ExtensionAPI) {
       if (cmd.action === "approve") {
         const mode = cmd.mode;
         if (mode !== undefined && !hasMode(config.modes, mode)) {
-          return ctx.ui.notify(`permission-mode: unknown mode "${mode}"; usage: /plan approve [${config.cycleOrder.join("|")}]`, "warning");
+          return ctx.ui.notify(`permission-mode: unknown mode "${mode}"; usage: /plan approve [${allModeNames().join("|")}]`, "warning");
         }
         if (!pendingPlan) return ctx.ui.notify("permission-mode: no plan pending (show_plan has not rendered one in this session)", "warning");
         await approvePlan(ctx, mode);

@@ -139,7 +139,8 @@ Plan ready: plan/2026-09-24_feature.md
 The pending plan survives `/reload`, resume, and branch navigation. Headless
 sessions get no prompts and no automatic switch. A `show_plan` in any other
 mode only displays the file. If `approveMode` names a mode that does not
-exist, approval is off with a one-time warning.
+exist, the prompt, the confirm and plain `/plan approve` are off with a
+one-time warning; `/plan approve <mode>` still works.
 
 ## Auto mode
 

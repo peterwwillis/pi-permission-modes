@@ -1789,6 +1789,33 @@ test("plan approval: /plan approve <mode> approves into that mode; an unknown mo
   }
 });
 
+test("plan approval: /plan approve <mode> usage lists every defined mode and a changed plan is refused into any mode", { skip }, async () => {
+  const h = await setup({
+    globalConfig: {
+      cycleOrder: ["default", "plan", "build"],
+      modes: {
+        audit: { label: "Audit", color: "muted", sandbox: { enabled: true, writable: false }, permission: {} },
+      },
+    },
+  });
+  try {
+    // Same list rule as /perm: the cycle order first, then modes reachable only by name.
+    await h.pi.commands.get("plan")!("approve nope", h.ctx);
+    assert.match(h.ctx.notices.at(-1) ?? "", /usage: \/plan approve \[default\|plan\|build\|auto\|yolo\|audit\]/);
+
+    // The staleness check applies to a mode named on the command line too.
+    await h.perm("plan");
+    await runWithShownPlan(h, "plan/2026-10-11_s.md", { endRun: false });
+    writeFileSync(path.join(h.root, "plan/2026-10-11_s.md"), "# swapped after it was shown\n");
+    await h.pi.commands.get("plan")!("approve audit", h.ctx);
+    assert.match(h.ctx.notices.at(-1) ?? "", /changed since it was shown/);
+    assert.match(h.ctx.status, /^Plan Mode /, "refused approval leaves the mode alone");
+    assert.equal(h.pi.messages.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("plan approval: approvePrompt false turns off A and B; /plan approve still works", { skip }, async () => {
   const h = await setup();
   try {
