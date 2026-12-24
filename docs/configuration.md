@@ -8,7 +8,7 @@ layer on top of each other.
 | Layer | Path | Authority |
 |---|---|---|
 | Stock defaults | `permission-mode.defaults.json`, shipped with the extension | The baseline: the five built-in modes |
-| Global config | `~/.pi/agent/permission-mode/permission-mode.json` | Full authority: redefine built-in modes, add modes, set `defaultMode` and `cycleOrder`, tune plan approval |
+| Global config | `~/.pi/agent/permission-mode/permission-mode.json` | Full authority: redefine built-in modes, add modes, set `defaultMode` and `cycleOrder`, tune plan approval, configure `statusFormat` and `keyBindings` |
 | Project config | `<project>/.pi/permission-mode.json` | Tighten-only: may only make an existing mode stricter |
 
 The global path is stable and independent of where `pi install` placed the
@@ -34,7 +34,9 @@ last fallback).
 | `$comment` | string | Free-form note. `/perm init` records the copy's provenance here |
 | `acknowledgeDefaults` | string | Extension version whose defaults you reviewed this file against; silences outdated-default warnings until the shipped defaults change again. Global only |
 | `defaultMode` | string | The mode a fresh session starts in (see [modes.md, Start mode](modes.md#start-mode)). Global only |
-| `cycleOrder` | string[] | The `alt+m` cycle order and the display order. Global only |
+| `cycleOrder` | string[] | The mode cycle order (with the configured mode shortcut) and the display order. Global only |
+| `statusFormat` | string | Footer template replacing the default layout. Tokens: `%m` mode label, `%M` mode shortcut, `%n` network state, `%N` network shortcut. Semantic colors and a sandbox degradation warning are preserved; other text and unknown tokens pass through. Global only |
+| `keyBindings` | object | `sandbox` and `network` shortcuts: one key, an array of keys, or `[]` to disable. Global only. Keys a built-in pi shortcut uses are rejected with a warning; a key bound to both actions is dropped from `network`. Run `/reload` after editing |
 | `modes` | object | Mode name to mode definition ([modes.md, Mode fields](modes.md#mode-fields)) |
 | `groups` | object | Reusable permission fragments; a mode composes them via its `extends` list ([modes.md, Groups](modes.md#groups)) |
 | `plan` | object | Plan approval: `approveMode` (default `build`), `approveMessage` (`{path}` is replaced by the plan path) and `approvePrompt` (default `true`; `false` = no Accept/Decline prompt, approve with `/plan approve [mode]`). Global only ([modes.md, Approving a plan](modes.md#approving-a-plan)) |
@@ -61,7 +63,7 @@ opening an untrusted repository can never weaken your protection. The rules,
 as the loader enforces them (`src/config-load.ts`, `tightenSandbox` and
 `applyProject`):
 
-- It cannot add modes, change `defaultMode` or `cycleOrder`, or set `plan`.
+- It cannot add modes, change `defaultMode` or `cycleOrder`, set `statusFormat` or `keyBindings`, or set `plan`.
 - In `shells` it may turn shells off, lower `maxConcurrent`, or quiet
   `notify` (`wake` to `note` to `none`); anything looser is ignored with a
   warning.

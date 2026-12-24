@@ -24,8 +24,8 @@ model and known limitations), [CHANGELOG.md](../CHANGELOG.md),
 
 | Command | What it does |
 |---|---|
-| `alt+m` | Cycle the permission mode (`cycleOrder`) |
-| `alt+n` | Toggle network filtering for the session (`Network: filtered` / `open`) |
+| `alt+m` (default, `keyBindings.sandbox`) | Cycle the permission mode (`cycleOrder`) |
+| `alt+n` (default, `keyBindings.network`) | Toggle network filtering for the session (`Network: filtered` / `open`) |
 | `/perm <mode>` | Switch to a mode by name |
 | `/perm list` | List every mode with its description, marking the current one |
 | `/perm init` | Write a full copy of the stock defaults to the global config path |

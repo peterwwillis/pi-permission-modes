@@ -234,9 +234,9 @@ async function setup(
     permFlag?: string;
     /** Simulate a parent-forwarded PI_PERMISSION_MODE. */
     envMode?: string;
+    /** Global permission-mode.json written before extension initialization (the first session_start). */
+    globalConfig?: unknown;
     entries?: Array<{ type: string; customType?: string; data?: unknown }>;
-    /** Global permission-mode.json written before the first session_start. */
-    globalConfig?: Record<string, unknown>;
     /** Reuse another harness's folders (the same project, agent dir and scratch base). */
     base?: string;
   } = {},
@@ -246,9 +246,10 @@ async function setup(
   const agentDir = path.join(base, "agent");
   mkdirSync(path.join(root, "src"), { recursive: true });
   mkdirSync(agentDir, { recursive: true });
-  if (opts.globalConfig) {
-    mkdirSync(path.join(agentDir, "permission-mode"), { recursive: true });
-    writeFileSync(path.join(agentDir, "permission-mode", "permission-mode.json"), JSON.stringify(opts.globalConfig));
+  if (opts.globalConfig !== undefined) {
+    const configDir = path.join(agentDir, "permission-mode");
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(path.join(configDir, "permission-mode.json"), JSON.stringify(opts.globalConfig));
   }
 
   const scratchBase = path.join(base, "scratch");
@@ -1243,6 +1244,93 @@ test("defaults audit: stale /perm-init copy warns per field, acknowledge silence
     await h.pi.emit("session_start", {}, h.ctx);
     assert.ok(!h.ctx.notices.some((n) => /outdated default|updated .* ->/.test(n)));
     assert.ok(existsSync(path.join(dir, "state.json")));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("custom status and shortcut strings/arrays are loaded before registration", { skip }, async () => {
+  const h = await setup({
+    globalConfig: {
+      statusFormat: "%m | mode=%M | net=%n | toggle=%N",
+      keyBindings: {
+        sandbox: ["ctrl+m", "shift+m"],
+        // ctrl+n is pi's own session-filter binding: it must not be used or shown.
+        network: ["ctrl+j", "shift+n"],
+      },
+    },
+  });
+  try {
+    assert.deepEqual([...h.pi.shortcuts.keys()].sort(), ["ctrl+j", "ctrl+m", "shift+m", "shift+n"]);
+    assert.equal(h.ctx.status, "Default | mode=ctrl+m/shift+m | net=open | toggle=ctrl+j/shift+n");
+
+    await h.pi.shortcuts.get("shift+m")!(h.ctx);
+    assert.match(h.ctx.status, /^Plan Mode \| mode=ctrl\+m\/shift\+m/);
+    const prompt = (await h.pi.emit("before_agent_start", { systemPrompt: "BASE" }, h.ctx)) as { systemPrompt: string };
+    assert.match(prompt.systemPrompt, /press `ctrl\+m\/shift\+m`/);
+    assert.doesNotMatch(prompt.systemPrompt, /alt\+m|alt\+n/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("empty shortcut arrays disable registration and remove shortcut hints", { skip }, async () => {
+  const h = await setup({ globalConfig: { keyBindings: { sandbox: [], network: [] } } });
+  try {
+    assert.equal(h.pi.shortcuts.size, 0);
+    assert.equal(h.ctx.status, "Default  Network: open");
+    await h.perm("plan");
+    const prompt = (await h.pi.emit("before_agent_start", { systemPrompt: "BASE" }, h.ctx)) as { systemPrompt: string };
+    assert.match(prompt.systemPrompt, /run `\/perm build` to switch/);
+    assert.doesNotMatch(prompt.systemPrompt, /press `|alt\+m|alt\+n/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a built-in pi shortcut in keyBindings is rejected, warned about, and omitted from hints", { skip }, async () => {
+  // ctrl+p is pi's model-cycle key (reserved); shift+tab cycles thinking.
+  const h = await setup({
+    globalConfig: { keyBindings: { sandbox: ["alt+m", "ctrl+p", "shift+tab"], network: ["alt+n"] } },
+  });
+  try {
+    assert.deepEqual([...h.pi.shortcuts.keys()].sort(), ["alt+m", "alt+n"]);
+    assert.doesNotMatch(h.ctx.status, /ctrl\+p|shift\+tab/);
+    assert.match(h.ctx.status, /alt\+m/);
+    const warnings = h.ctx.notices.filter((n) => /built-in pi shortcut/.test(n));
+    assert.equal(warnings.length, 2, warnings.join("; "));
+    assert.ok(warnings.some((w) => /ctrl\+p/.test(w)));
+    assert.ok(warnings.some((w) => /shift\+tab/.test(w)));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a key bound to both sandbox and network warns and is dropped from network", { skip }, async () => {
+  const h = await setup({
+    globalConfig: {
+      statusFormat: "%m | %M | %n | %N",
+      keyBindings: { sandbox: ["alt+m", "ctrl+j"], network: ["ctrl+j", "alt+n"] },
+    },
+  });
+  try {
+    assert.deepEqual([...h.pi.shortcuts.keys()].sort(), ["alt+m", "alt+n", "ctrl+j"]);
+    assert.equal(h.ctx.status, "Default | alt+m/ctrl+j | open | alt+n");
+    const warning = h.ctx.notices.find((n) => /already bound to keyBindings\.sandbox/.test(n)) ?? "";
+    assert.match(warning, /ctrl\+j/);
+    // ctrl+j cycles modes (sandbox), not the network: Plan Mode is next.
+    await h.pi.shortcuts.get("ctrl+j")!(h.ctx);
+    assert.equal(h.ctx.status, "Plan Mode | alt+m/ctrl+j | open | alt+n");
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("an unknown shortcut key falls back with a warning at session start", { skip }, async () => {
+  const h = await setup({ globalConfig: { keyBindings: { sandbox: "hyper+x" } } });
+  try {
+    assert.deepEqual([...h.pi.shortcuts.keys()].sort(), ["alt+m", "alt+n"]);
+    assert.ok(h.ctx.notices.some((n) => /keyBindings\.sandbox/.test(n)));
   } finally {
     h.cleanup();
   }

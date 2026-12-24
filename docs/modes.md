@@ -7,9 +7,10 @@ can be retuned or replaced in the global config
 
 ## Stock modes
 
-Cycle with `alt+m` (in `cycleOrder`) or switch with `/perm <mode>`. The
-footer shows the mode, the network state, and their shortcuts, for example
-`Build (sandboxed in project dir, alt+m)  Network: filtered (alt+n)`.
+Cycle with the mode shortcut (`alt+m` by default, `keyBindings.sandbox`) in
+`cycleOrder`, or switch with `/perm <mode>`. The footer shows the mode, the
+network state, and their configured shortcuts (or a `statusFormat` template),
+for example `Build (sandboxed in project dir, alt+m)  Network: filtered (alt+n)`.
 
 | Mode | Bash | File tools | Other |
 |---|---|---|---|
@@ -126,9 +127,9 @@ Plan ready: plan/2026-09-24_feature.md
   approving is refused until the model shows it again.
 - **Decline** (or Esc) costs nothing. The plan stays pending and is not
   offered again until the next `show_plan`.
-- Switching into the approve mode by hand (`alt+m`, `/perm build`) while a
-  plan is pending asks `Implement plan/... now?`; No leaves you in Build
-  with nothing sent.
+- Switching into the approve mode by hand (the mode shortcut, `/perm build`)
+  while a plan is pending asks `Implement plan/... now?`; No leaves you in
+  Build with nothing sent.
 - `/plan approve` switches and sends without asking; `/plan approve <mode>`
   does the same into any defined mode (`/plan approve yolo`); `/plan status`
   names the pending plan.

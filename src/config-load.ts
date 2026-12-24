@@ -5,7 +5,8 @@
  *   1. permission-mode.defaults.json (shipped) — the five built-in modes, loaded
  *      over a minimal in-code fallback (FALLBACK_CONFIG).
  *   2. <agentDir>/permission-mode/permission-mode.json (global) — FULL authority:
- *      may add modes, redefine built-ins, and change defaultMode / cycleOrder.
+ *      may add modes, redefine built-ins, change defaultMode / cycleOrder, and
+ *      configure the footer and extension shortcuts.
  *   3. <cwd>/.pi/permission-mode.json (project) — TIGHTEN-ONLY: may only make an
  *      existing mode stricter. Its permission policy is attached as a separate
  *      most-restrictive overlay (so it can never loosen, regardless of patterns);
@@ -44,6 +45,7 @@ import {
   type ModeDef,
   type PatternValue,
   PLAN_PROMPT_SENTINEL,
+  type PermissionKeyBindingConfig,
   type PermissionModeConfig,
   type SandboxProfile,
   SHELL_NOTIFY,
@@ -201,6 +203,7 @@ function sanitizeSandbox(raw: unknown, where: string, onError: OnError): Partial
 export const FALLBACK_CONFIG: PermissionModeConfig = {
   defaultMode: "default",
   cycleOrder: ["default"],
+  keyBindings: { sandbox: "alt+m", network: "alt+n" },
   modes: {
     default: {
       label: "Default",
@@ -817,7 +820,29 @@ function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeCon
   if (!hasMode(modes, defaultMode)) defaultMode = cycleOrder[0] ?? base.defaultMode;
   const plan = sanitizePlan(over.plan, onError) ?? base.plan;
   const shells = sanitizeShells(over.shells, "global config", onError) ?? base.shells;
-  return { defaultMode, cycleOrder, modes, ...(Object.keys(groups).length > 0 ? { groups } : {}), ...(plan ? { plan } : {}), ...(shells ? { shells } : {}) };
+
+  let statusFormat = base.statusFormat;
+  if (over.statusFormat !== undefined) {
+    if (typeof over.statusFormat === "string") statusFormat = over.statusFormat;
+    else onError("permission-mode: statusFormat must be a string; ignoring");
+  }
+
+  let keyBindings = base.keyBindings;
+  if (over.keyBindings !== undefined) {
+    if (isPlainObject(over.keyBindings)) keyBindings = { ...base.keyBindings, ...(over.keyBindings as PermissionKeyBindingConfig) };
+    else onError("permission-mode: keyBindings must be an object; ignoring");
+  }
+
+  return {
+    defaultMode,
+    cycleOrder,
+    modes,
+    ...(Object.keys(groups).length > 0 ? { groups } : {}),
+    ...(plan ? { plan } : {}),
+    ...(shells ? { shells } : {}),
+    ...(statusFormat !== undefined ? { statusFormat } : {}),
+    keyBindings,
+  };
 }
 
 /** The longest `classifier.guidance` and `classifier.restrict` texts kept (the prompt is on every verdict). */
@@ -1064,6 +1089,9 @@ function applyProject(config: PermissionModeConfig, project: unknown, onError: O
   }
   if (project.defaultMode !== undefined || project.cycleOrder !== undefined) {
     onError(`permission-mode: project config cannot change defaultMode/cycleOrder; ignoring (see ${docRef("projectConfig")})`);
+  }
+  if (project.statusFormat !== undefined || project.keyBindings !== undefined) {
+    onError(`permission-mode: project config cannot change statusFormat/keyBindings; ignoring (see ${docRef("projectConfig")})`);
   }
   if (project.plan !== undefined) {
     onError(`permission-mode: project config cannot set plan (approval settings are global); ignoring (see ${docRef("projectConfig")})`);

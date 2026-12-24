@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import test from "node:test";
+import type { SandboxController } from "./sandbox.ts";
 import type { ModeDef } from "./schema.ts";
-import { updateStatus } from "./status.ts";
+import { updateStatus, type StatusOptions } from "./status.ts";
 
 const ctx = () => {
   let status = "";
@@ -63,4 +65,126 @@ test("updateStatus: a pending verdict shows (judging...) in place of the sandbox
   assert.match(c.status, /^Auto \(judging\.\.\.\)  Network: filtered/);
   updateStatus(c as never, mode, { ready: true, warn: undefined, disabled: false }, false, { judging: false });
   assert.match(c.status, /^Auto \(sandboxed in project dir, alt\+m\)/);
+});
+
+// --- configurable footer templates and shortcut hints (PR #1) ---
+
+const templateMode: ModeDef = {
+  label: "Build",
+  color: "accent",
+  sandbox: { enabled: true, writable: true, network: { allowedDomains: ["a.com"] } },
+  permission: {},
+};
+
+function render(
+  sandboxState: { ready: boolean; warn?: string; disabled?: boolean },
+  networkOpen: boolean,
+  options: StatusOptions,
+  m: ModeDef = templateMode,
+): string {
+  let status = "";
+  const context = {
+    ui: {
+      theme: { fg: (color: string, text: string) => `{${color}:${text}}` },
+      setStatus: (_key: string, value: string) => {
+        status = value;
+      },
+    },
+  } as unknown as ExtensionContext;
+  updateStatus(context, m, sandboxState as SandboxController, networkOpen, options);
+  return status;
+}
+
+test("default layout is preserved while shortcut text is dynamic", () => {
+  assert.equal(
+    render({ ready: true }, false, { modeShortcut: "alt+m", networkShortcut: "alt+n" }),
+    "{accent:Build} {dim:(sandboxed in project dir, alt+m)}  {success:Network: filtered (alt+n)}",
+  );
+  assert.equal(
+    render({ ready: false, disabled: true }, false, { modeShortcut: "ctrl+m/alt+m", networkShortcut: "ctrl+n" }),
+    "{accent:Build} {dim:(ctrl+m/alt+m)}  {dim:Network: open}",
+  );
+  assert.equal(
+    render(
+      { ready: false, warn: "sandbox-runtime missing", disabled: false },
+      false,
+      { modeShortcut: "alt+m", networkShortcut: "alt+n" },
+    ),
+    "{accent:Build} {dim:(alt+m)} {error:(!) sandbox-runtime missing}  {dim:Network: open}",
+  );
+});
+
+test("disabled shortcuts disappear cleanly from the default layout", () => {
+  assert.equal(
+    render({ ready: true }, false, { modeShortcut: "", networkShortcut: "" }),
+    "{accent:Build} {dim:(sandboxed in project dir)}  {success:Network: filtered}",
+  );
+  // No allowlist configured: the chip says unrestricted, with no shortcut hint.
+  assert.equal(
+    render({ ready: true }, false, { modeShortcut: "", networkShortcut: "" }, mode({ enabled: true, writable: true })),
+    "{accent:Build} {dim:(sandboxed in project dir)}  {dim:Network: unrestricted}",
+  );
+});
+
+test("custom statusFormat replaces all placeholders with semantic colors", () => {
+  const format = "%m [%M] · Network %n [%N] · %m";
+  assert.equal(
+    render(
+      { ready: true },
+      false,
+      { format, modeShortcut: "ctrl+m/alt+m", networkShortcut: "ctrl+n/alt+n" },
+    ),
+    "{accent:Build} [{dim:ctrl+m/alt+m}] · Network {success:filtered} [{dim:ctrl+n/alt+n}] · {accent:Build}",
+  );
+  assert.equal(
+    render({ ready: true }, true, { format: "%n", modeShortcut: "", networkShortcut: "" }),
+    "{warning:open}",
+  );
+  assert.equal(
+    render({ ready: false }, false, { format: "%n", modeShortcut: "", networkShortcut: "" }),
+    "{dim:open}",
+  );
+  assert.equal(
+    render({ ready: true }, false, { format: "%n", modeShortcut: "", networkShortcut: "" }, mode({ enabled: true, writable: true })),
+    "{dim:unrestricted}",
+  );
+  // Literal text, unknown tokens and stray percent signs pass through unchanged.
+  assert.equal(
+    render({ ready: true }, false, { format: "100% %x %", modeShortcut: "", networkShortcut: "" }),
+    "100% %x %",
+  );
+});
+
+test("sandbox degradation warning is appended even with a custom format", () => {
+  assert.equal(
+    render(
+      { ready: false, warn: "sandbox-runtime missing", disabled: false },
+      false,
+      { format: "custom", modeShortcut: "alt+m", networkShortcut: "alt+n" },
+    ),
+    "custom {error:(!) sandbox-runtime missing}",
+  );
+  assert.equal(
+    render(
+      { ready: false, warn: "sandbox-runtime missing", disabled: false },
+      false,
+      { format: "", modeShortcut: "alt+m", networkShortcut: "alt+n" },
+    ),
+    "{error:(!) sandbox-runtime missing}",
+  );
+});
+
+test("transient states stay visible with a custom format and the warn is suppressed while busy", () => {
+  assert.equal(
+    render(
+      { ready: false, warn: "x", disabled: false },
+      false,
+      { format: "%m", modeShortcut: "", networkShortcut: "", busy: "install, 3 s" },
+    ),
+    "{accent:Build} {warning:(sandbox: install, 3 s)}",
+  );
+  assert.equal(
+    render({ ready: true }, false, { format: "%m", modeShortcut: "", networkShortcut: "", judging: true }),
+    "{accent:Build} {warning:(judging...)}",
+  );
 });

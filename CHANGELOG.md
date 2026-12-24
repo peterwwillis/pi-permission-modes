@@ -7,6 +7,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Configurable extension shortcuts** in the global
+  `~/.pi/agent/permission-mode/permission-mode.json`: `keyBindings.sandbox` and
+  `keyBindings.network` accept one key, multiple keys, or `[]` to disable. All
+  footer hints, network notices, and the Plan-mode handoff use the configured
+  keys; run `/reload` after editing. Keys a built-in pi shortcut already uses
+  are rejected with a warning and left out of registration and every hint (a
+  conservative check against pi's effective keybindings; skipped when they
+  cannot be read). A key listed for both actions is warned about and dropped
+  from `network`, since pi keys extension shortcuts by string and the later
+  registration would replace the mode shortcut.
+- **Custom footer templates** via global `statusFormat`, with `%m` / `%M` for the
+  mode label/shortcut and `%n` / `%N` for network state/shortcut. Semantic colors
+  and the sandbox-degradation warning are preserved. Project configs cannot
+  override these UI settings.
 - **Mode `description`.** One line (at most 160 characters) saying what a
   mode is for. `/perm list` shows every mode with its description, marks
   the current one and names the off-cycle ones; the model gets it while the

@@ -1,8 +1,8 @@
 /**
  * Permission Mode extension
  *
- * Switchable, data-driven permission modes (cycle with alt+m or /perm). A MODE
- * is a JSON bundle of a sandbox profile + an allow/ask/deny permission policy +
+ * Switchable, data-driven permission modes (cycle with a configurable shortcut
+ * or /perm). A MODE is a JSON bundle of a sandbox profile + an allow/ask/deny permission policy +
  * UI metadata, defined in `schema.ts` (built-in defaults) and overridable in
  * `permission-mode.json`. The five shipped modes:
  *
@@ -113,6 +113,7 @@ import {
   SCHEMA_URL,
   stockDefaultsFile,
 } from "./config-load.ts";
+import { loadPermissionKeybindings, loadReservedKeys, shortcutText } from "./keybindings.ts";
 import type { PermState } from "./modes.ts";
 import { isHostAllowed, NetworkSession, normalizeDomain, promptNote, type NetAskResult } from "./network.ts";
 import { blockablePath, canonicalPath, displayPath, insideRoots, isOutside, isProtectedWrite, normalizeToolPath, resolvePlanPath, sandboxAllowedRoots } from "./paths.ts";
@@ -144,7 +145,7 @@ import {
   type Surface,
 } from "./schema.ts";
 import { createShowPlanTool } from "./show-plan.ts";
-import { updateStatus } from "./status.ts";
+import { type StatusExtra, type StatusOptions, updateStatus } from "./status.ts";
 
 /** Built-in file tools whose `input.path` is gated against the matching surface. */
 const FILE_TOOL_SURFACE: Record<string, Surface> = {
@@ -173,23 +174,37 @@ const BUILTIN_HANDLED = new Set([
 ]);
 
 export default async function (pi: ExtensionAPI) {
-  // The engine starts on the shipped stock defaults (permission-mode.defaults.json);
-  // session_start reloads the merged config (stock + global full-authority +
-  // project tighten-only) from permission-mode.json.
-  let config: PermissionModeConfig = loadStockDefaults();
+  const root = process.cwd();
+  // Shortcuts must be registered during extension initialization, so load the
+  // stock + global layers before registration. session_start adds the trusted
+  // project's tighten-only policy layer; projects cannot change UI settings.
+  let config: PermissionModeConfig = loadGlobalModeConfig(getAgentDir());
+  // pi's built-in shortcuts win over extension ones (or are overridden only
+  // with a conflict diagnostic): leave keys they use out of every hint. When
+  // pi's keybindings cannot be read, validation is skipped (undefined).
+  const reservedKeys = await loadReservedKeys(getAgentDir());
+  const keyBindings = loadPermissionKeybindings(config.keyBindings, { reservedKeys });
+  const modeShortcut = shortcutText(keyBindings.sandbox);
+  const networkShortcut = shortcutText(keyBindings.network);
+  const statusOptions = (extra: StatusExtra = {}): StatusOptions => ({
+    format: config.statusFormat,
+    modeShortcut,
+    networkShortcut,
+    ...extra,
+  });
+  const networkActionHint = (command: string) => (networkShortcut ? `${networkShortcut} or ${command}` : command);
   /** Every mode name: the cycle first, then modes reachable only by name (`/perm <name>`, `--perm`). */
   const allModeNames = (): string[] => [...config.cycleOrder, ...Object.keys(config.modes).filter((n) => !config.cycleOrder.includes(n))];
   let modeName = config.defaultMode;
   // True when the current mode was auto-picked as the headless-child safety
   // fallback (no --perm flag, session entry, or forwarded env). The mode's
   // POLICY fully applies, but its systemPrompt is not injected — a planning
-  // prompt steering a headless worker to write plan files and ask about alt+m
+  // prompt steering a headless worker to write plan files and switch modes
   // would misdirect it — and the fallback isn't exported to child processes
   // as if it were an explicit choice (children re-derive their own fallback).
   let fallbackMode = false;
   /** Windows: modes already told that their allowLocalBinding differs from the installed loopback mode (once per session). */
   const loopbackWarned = new Set<string>();
-  const root = process.cwd();
 
   const currentMode = (): ModeDef => (hasMode(config.modes, modeName) ? config.modes[modeName] : config.modes[config.defaultMode]);
 
@@ -355,7 +370,7 @@ export default async function (pi: ExtensionAPI) {
   let approvedPlan: string | undefined;
   /** The mode's classifier settings with the defaults filled in, or undefined when the mode prompts. */
   const autoConfig = (m: ModeDef) => (m.classifier ? effectiveClassifier(m.classifier) : undefined);
-  const refreshStatus = (ctx: ExtensionContext) => updateStatus(ctx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning(), judging: judging > 0 });
+  const refreshStatus = (ctx: ExtensionContext) => updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning(), judging: judging > 0 }));
   /** The classifier for the current mode and model; rebuilt (and the cache cleared) when either changes. */
   const getClassifier = (ctx: ExtensionContext): Classifier => {
     const cfg = autoConfig(currentMode());
@@ -673,7 +688,7 @@ export default async function (pi: ExtensionAPI) {
       label: `Deny and block ${shown} for this session`,
       run: async () => {
         for (const t of eligible) blocked.add(t);
-        updateStatus(ctx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+        updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
         ctx.ui.notify(
           `permission-mode: ${shown} ${eligible.length === 1 ? "is" : "are"} now unreadable inside the sandbox for this session (/perm blocks to list, /perm unblock <path> to lift)`,
           "info",
@@ -861,10 +876,10 @@ export default async function (pi: ExtensionAPI) {
       loopbackWarned.add(name);
       ctx.ui.notify(conflict, "warning");
     }
-    updateStatus(ctx, m, sandbox, net.open, { shellsRunning: shellsRunning() });
+    updateStatus(ctx, m, sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
     ctx.ui.notify(`Permission mode: ${m.label}`, "info");
     void applied.then(() => {
-      if (modeName === name) updateStatus(ctx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+      if (modeName === name) updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
     });
     if (persist) pi.appendEntry<PermState>("perm-mode", { mode: modeName });
     // B: a manual switch into the approve mode while a plan is pending (alt+m,
@@ -1011,10 +1026,12 @@ export default async function (pi: ExtensionAPI) {
     return { name: resolved ?? modeName, fallback: false };
   };
 
-  pi.registerShortcut("alt+m", {
-    description: `Cycle permission mode (${config.cycleOrder.join(" -> ")})`,
-    handler: async (ctx) => cycle(ctx),
-  });
+  for (const key of keyBindings.sandbox) {
+    pi.registerShortcut(key as Parameters<ExtensionAPI["registerShortcut"]>[0], {
+      description: `Cycle permission mode (${config.cycleOrder.join(" -> ")})`,
+      handler: async (ctx) => cycle(ctx),
+    });
+  }
   pi.registerCommand("perm", {
     description: `Set or cycle permission mode: /perm [${allModeNames().join("|")}|list|init|clear-approvals|blocks|unblock <path>|verdicts]`,
     handler: async (args, ctx) => {
@@ -1048,7 +1065,8 @@ export default async function (pi: ExtensionAPI) {
           const cyc = config.cycleOrder.includes(n) ? "" : " (off-cycle: /perm " + n + ")";
           return `${mark} ${m.label.padEnd(10)} ${m.description ?? ""}${cyc}`;
         });
-        return ctx.ui.notify([`Permission modes (alt+m cycles ${config.cycleOrder.join(" → ")}):`, ...rows].join("\n"), "info");
+        const cycleHint = modeShortcut ? `${modeShortcut} cycles` : "cycle";
+        return ctx.ui.notify([`Permission modes (${cycleHint} ${config.cycleOrder.join(" → ")}):`, ...rows].join("\n"), "info");
       }
       if (arg === "blocks") {
         const list = blocked.list();
@@ -1106,19 +1124,21 @@ export default async function (pi: ExtensionAPI) {
       return ctx.ui.notify("permission-mode: network is not filtered in this mode/state — nothing to toggle", "info");
     }
     net.open = !net.open;
-    updateStatus(ctx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+    updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
     ctx.ui.notify(
       net.open
-        ? "Network: OPEN for this session — domain filtering disabled (alt+n or /net restrict to re-enable)"
+        ? `Network: OPEN for this session — domain filtering disabled (${networkActionHint("/net restrict")} to re-enable)`
         : "Network: filtered — domain allowlist active",
       net.open ? "warning" : "info",
     );
   };
 
-  pi.registerShortcut("alt+n", {
-    description: "Toggle network filtering for this session (filtered <-> open)",
-    handler: toggleNetwork,
-  });
+  for (const key of keyBindings.network) {
+    pi.registerShortcut(key as Parameters<ExtensionAPI["registerShortcut"]>[0], {
+      description: "Toggle network filtering for this session (filtered <-> open)",
+      handler: toggleNetwork,
+    });
+  }
 
   pi.registerCommand("plan", {
     description: "Plan approval: /plan approve [mode] (switch to the approve mode, or the named one, and implement the pending plan) | /plan status",
@@ -1160,7 +1180,7 @@ export default async function (pi: ExtensionAPI) {
       }
       if (sub === "reset") {
         net.clear();
-        updateStatus(ctx, m, sandbox, net.open, { shellsRunning: shellsRunning() });
+        updateStatus(ctx, m, sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
         return ctx.ui.notify("permission-mode: cleared session network grants/denies; filtering restored", "info");
       }
       if (sub === "allow") {
@@ -1180,8 +1200,8 @@ export default async function (pi: ExtensionAPI) {
       const state = !networkEnforcing()
         ? "OPEN — nothing filters in this mode/state"
         : net.open
-          ? "OPEN for this session (/net restrict or alt+n to re-enable filtering)"
-          : "filtered (alt+n or /net open to disable)";
+          ? `OPEN for this session (${networkActionHint("/net restrict")} to re-enable filtering)`
+          : `filtered (${networkActionHint("/net open")} to disable)`;
       return ctx.ui.notify(
         [
           `Network (${m.label}): ${state}`,
@@ -1226,7 +1246,7 @@ export default async function (pi: ExtensionAPI) {
             // the footer shows the step in flight and the time spent.
             const started = Date.now();
             let stage = "install, waiting for the UAC prompt";
-            const show = () => updateStatus(ctx, currentMode(), sandbox, net.open, { busy: `${stage}, ${Math.round((Date.now() - started) / 1000)} s` });
+            const show = () => updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ busy: `${stage}, ${Math.round((Date.now() - started) / 1000)} s` }));
             const ticker = setInterval(show, 1000);
             const choices = {
               allowLoopback,
@@ -1255,14 +1275,14 @@ export default async function (pi: ExtensionAPI) {
               }
             } finally {
               clearInterval(ticker);
-              updateStatus(ctx, currentMode(), sandbox, net.open); // the busy text goes, whichever way the install ended
+              updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions()); // the busy text goes, whichever way the install ended
             }
             ctx.ui.notify(`permission-mode: ${line}`, sandbox.ready ? "info" : "warning");
           }
         } catch (e) {
           ctx.ui.notify(`permission-mode: Windows sandbox ${sub} failed: ${e instanceof Error ? e.message : String(e)}`, "error");
         }
-        updateStatus(ctx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+        updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
         return;
       }
       if (!m.sandbox.enabled) {
@@ -1297,7 +1317,10 @@ export default async function (pi: ExtensionAPI) {
               ]
             : []),
           ...(networkFiltered(m.sandbox)
-            ? [`Network: ${net.open ? "OPEN for this session (alt+n)" : "filtered (alt+n)"}`, `Network allowed: ${c.network?.allowedDomains?.join(", ") || "(none)"}`]
+            ? [
+                `Network: ${net.open ? "OPEN for this session" : "filtered"}${networkShortcut ? ` (${networkShortcut})` : ""}`,
+                `Network allowed: ${c.network?.allowedDomains?.join(", ") || "(none)"}`,
+              ]
             : ["Network: unrestricted in this mode (no allowlist configured)"]),
           `Session grants: ${net.grants().join(", ") || "(none)"}`,
           ...(sandbox.lastSwitch ? [`Last profile switch: ${sandbox.lastSwitch === "hot" ? "in place (updateConfig; running commands kept their sandbox)" : "runtime restart (reset + initialize)"}`] : []),
@@ -1526,7 +1549,7 @@ export default async function (pi: ExtensionAPI) {
         const ids = arg === "all" ? shells.running().map((r) => r.id) : [arg];
         if (ids.length === 0) return ctx.ui.notify("No background shell is running.", "info");
         const results = await Promise.all(ids.map((id) => shells!.stop(id, { signal: signal as StopSignal | undefined, by: "/shells stop" })));
-        updateStatus(ctx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+        updateStatus(ctx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
         return ctx.ui.notify(results.join("\n"), "info");
       }
       if (sub === "logs") {
@@ -1677,6 +1700,7 @@ export default async function (pi: ExtensionAPI) {
       // config problem can never skip the sandbox init below.
       warn(`permission-mode: could not load configuration, keeping the previous one: ${e instanceof Error ? e.message : String(e)}`);
     }
+    for (const warning of keyBindings.warnings) warn(warning);
     auditGlobalConfig(ctx);
     // Every session_start runs in a fresh extension runtime (startup, /new,
     // /resume, /fork, /reload), so modeName still holds the STOCK default here.
@@ -1735,12 +1759,12 @@ export default async function (pi: ExtensionAPI) {
       killTree: killWindowsTree,
       notify: notifyShellEnd,
       onChange: () => {
-        if (uiCtx) updateStatus(uiCtx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+        if (uiCtx) updateStatus(uiCtx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
         // The last shell ended: a profile that waited for it (reload with a changed config) applies now.
         if (sandbox.pendingProfile && shellsRunning() === 0) {
           void sandbox.retryPending()?.then(() => {
             if (!uiCtx) return;
-            updateStatus(uiCtx, currentMode(), sandbox, net.open, { shellsRunning: shellsRunning() });
+            updateStatus(uiCtx, currentMode(), sandbox, net.open, statusOptions({ shellsRunning: shellsRunning() }));
             if (uiCtx.hasUI) uiCtx.ui.notify(`permission-mode: the sandbox profile of ${currentMode().label} is applied (the last background shell ended)`, "info");
           });
         }
@@ -1876,7 +1900,11 @@ export default async function (pi: ExtensionAPI) {
       // The mode's own description first (global config only), then its steering text.
       const steering = [
         m.description ? `Permission mode: ${m.label}. ${m.description}` : "",
-        sp ? (sp === PLAN_PROMPT_SENTINEL ? planModeSystemPrompt(new Date().toISOString().slice(0, 10)) : sp) : "",
+        sp
+          ? sp === PLAN_PROMPT_SENTINEL
+            ? planModeSystemPrompt(new Date().toISOString().slice(0, 10), modeShortcut)
+            : sp
+          : "",
       ].filter(Boolean).join("\n\n");
       if (steering) parts.steering = steering;
     }

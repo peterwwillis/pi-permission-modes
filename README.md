@@ -85,8 +85,18 @@ Details and limits: [docs/sandbox.md](docs/sandbox.md#windows).
 
 ## Modes
 
-The table describes the **shipped defaults**; every mode is data and can be
-retuned, and you can add your own ([docs/modes.md](docs/modes.md)).
+Cycle with **`alt+m`** by default (customizable below), or set directly with
+**`/perm <mode>`**. The current mode is persisted per session (survives
+`/reload`, resume, and branch navigation) and shown in the footer.
+
+Default, Plan Mode, Build and Auto all run in-project `bash` inside the OS
+sandbox. The default footer shows the mode, network state, and configured
+shortcuts — e.g. `Build (sandboxed in project dir, alt+m)  Network: filtered (alt+n)` —
+with the network chip green while the domain allowlist filters and orange when
+open (see [Network](#network)). Only YOLO is unsandboxed. Labels are plain text
+(no icons); the mode shortcut cycles in the order below. The table describes the
+**shipped defaults** — every mode is data and can be retuned, and you can add
+your own ([docs/modes.md](docs/modes.md)).
 
 | Mode | Behavior |
 |------|----------|
@@ -111,9 +121,9 @@ the network state: `Build (sandboxed in project dir, alt+m)  Network: filtered (
 
 | Command | What it does |
 |---|---|
-| `alt+m`, `/perm <mode>` | Cycle or switch the mode |
+| `alt+m` (default), `/perm <mode>` | Cycle or switch the mode |
 | `/perm list` | List every mode with its description, marking the current one |
-| `alt+n`, `/net ...` | Toggle network filtering; allowlist, grants, denies |
+| `alt+n` (default), `/net ...` | Toggle network filtering; allowlist, grants, denies |
 | `/perm init` | Write a full copy of the stock defaults to the global config |
 | `/perm clear-approvals`, `/perm blocks`, `/perm unblock <path>` | Session grants and "Deny and block" paths |
 | `/perm verdicts` | This session's Auto verdicts |
@@ -123,13 +133,49 @@ the network state: `Build (sandboxed in project dir, alt+m)  Network: filtered (
 | `pi --perm <mode>`, `pi --no-sandbox` | Start mode; keep the modes, drop OS sandboxing |
 
 Network requests to hosts outside the allowlist **pause while you're asked**
-(allow for the session or forever, or deny); the model can also ask for hosts
+(*Allow for session / Allow forever / Deny*); the model can also ask for hosts
 up front with `request_network_access`
 ([docs/network.md](docs/network.md)). Prompts for an out-of-project path
 offer **Deny and block**, which masks the path for the rest of the session
 ([docs/permissions.md](docs/permissions.md#deny-and-block)). Git over SSH
 cannot authenticate inside the sandbox (`~/.ssh` is masked); use HTTPS with a
 fine-grained token ([docs/network.md](docs/network.md#git-authentication)).
+
+- **`alt+n`** toggles filtering for the session by default: `Network: filtered`
+  (green) ⇄ `Network: open` (orange) in the footer.
+- **`/net`** — `status` (allowlist, session grants/denies), `allow <domain…>`
+  (grant for the session), `open` / `restrict` (same toggle), `reset`
+  (forget session grants/denies).
+- The model has a **`request_network_access`** tool: it names the domains and a
+  reason, you approve or deny — one prompt can cover several domains (e.g. all
+  hosts an install needs). Denied hosts stay denied for the session (no
+  prompt-storms from retrying installers), and any blocked host is reported in
+  the command output so the model knows exactly what happened instead of
+  guessing at proxies.
+- "Allow forever" persists the domain to the active mode's allowlist in your
+  global config. Set a mode's `sandbox.askOnBlockedHost` to `false` to restore
+  silent denying.
+
+Grants, denies, and the open toggle are **session-scoped** (except "Allow
+forever") and apply instantly — no sandbox restart.
+
+### CLI flags
+
+- `--perm <mode>` — start in a given mode (any defined mode name).
+- `--no-sandbox` — disable the OS sandbox for the sandboxed modes (falls back to
+  AST/heuristic gating + prompts).
+
+### Session approvals
+
+When a mode `ask`s, the prompt offers **Allow once / Allow for session / Deny**.
+"Allow for session" remembers that action (per mode) so it isn't re-asked for the
+rest of the session. For **bash**, the grant is keyed on the command names
+extracted from the chain, and **every** name must already be granted for a
+command to pass silently — approving `git` does *not* cover a later
+`git status && curl … | sh` (that chain prompts again, and approving it grants
+`git` *and* `curl`). Clear them with `/perm clear-approvals`.
+
+---
 
 ## How protection works
 
@@ -172,10 +218,15 @@ Modes are data, layered in this order:
    extension. Run **`/perm init`** to drop a full copy at the global path.
 2. `~/.pi/agent/permission-mode/permission-mode.json` (**global, full
    authority**): redefine built-in modes, add your own, set `defaultMode` and
-   `cycleOrder`.
+   `cycleOrder`, and configure `statusFormat` / `keyBindings`. (Stable location,
+   independent of where `pi install` placed the extension.)
 3. `<project>/.pi/permission-mode.json` (**project, tighten-only**): may only
-   make an existing mode *stricter*. Opening an untrusted repo can never
-   weaken your protection.
+   make an existing mode *stricter*. Its permission policy is applied as a
+   most-restrictive overlay (so it can only `ask`/`deny` more, never loosen — no
+   matter what patterns it uses), and its sandbox is intersected/unioned the
+   stricter way. A project config **cannot** add modes, change defaults, override
+   the global footer/shortcuts, or widen anything. Opening an untrusted repo can
+   never weaken your protection.
 
 A mode has a `sandbox` block (what bash may read, write and reach) and a
 `permission` block (an `allow` / `ask` / `deny` per tool, as a single action
@@ -186,6 +237,13 @@ Build its own network allowlist and asks before every `rm`:
 ```jsonc
 {
   "$schema": "https://raw.githubusercontent.com/wynainfo/pi-permission-modes/main/schemas/permission-mode.schema.json",
+  "defaultMode": "default",
+  "cycleOrder": ["default", "plan", "build", "auto", "yolo"],
+  "statusFormat": "%m (%M) | Network: %n (%N)", // optional full footer replacement
+  "keyBindings": {                              // global only; string or string[]
+    "sandbox": ["alt+m", "ctrl+j"],             // [] disables the mode-cycle shortcut
+    "network": "alt+n"                          // [] disables the network shortcut
+  },
   "modes": {
     "build": {
       "sandbox": { "network": { "allowedDomains": ["github.com", "*.github.com", "registry.npmjs.org"] } },
@@ -199,6 +257,18 @@ In a glob map the **last matching pattern wins** and, across layers, the
 **most restrictive wins**. Every key, the pattern syntax, the project rules,
 and the outdated-default warnings: [docs/configuration.md](docs/configuration.md),
 [docs/sandbox.md](docs/sandbox.md), [docs/permissions.md](docs/permissions.md).
+
+`statusFormat` supports `%m` (colored mode label), `%M` (mode shortcut), `%n`
+(colored network state), and `%N` (network shortcut). Omit it to keep the default
+layout, including the `(sandboxed in project dir)` hint. Sandbox degradation
+warnings are always appended, even if a custom template omits status tokens.
+Multiple shortcut keys are shown with `/`; an empty array disables that shortcut.
+A key that a built-in pi shortcut already uses is rejected with a warning and
+never registered or shown; a key listed for both actions is dropped from
+`network`, because pi keys extension shortcuts by string (the later
+registration would replace the mode shortcut). After changing `statusFormat` or
+`keyBindings`, run **`/reload`**. Both settings are read only from the global
+config, never from a project overlay.
 
 ### Groups (`groups` + `extends`)
 

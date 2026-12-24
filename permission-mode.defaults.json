@@ -8,6 +8,10 @@
     "auto",
     "yolo"
   ],
+  "keyBindings": {
+    "sandbox": "alt+m",
+    "network": "alt+n"
+  },
   "groups": {
     "sandbox-base": {
       "sandbox": {
