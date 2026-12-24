@@ -95,12 +95,11 @@
     "scratch": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Session scratch directory template. Global config only; a project config cannot set or widen it.",
+      "description": "Session scratch directory path. Global config only; a project config cannot set or widen it.",
       "properties": {
-        "template": {
+        "dir": {
           "type": "string",
-          "pattern": "\\{sessionId\\}",
-          "description": "Path template for the per-session scratch directory, e.g. ~/.cache/tmp/pi-{sessionId}. Must contain {sessionId} (replaced by the sanitized session id), be absolute or start with ~ / $HOME, and contain no .. traversal. The expansion is the exact session directory. Precedence: PI_PERMISSION_TMPDIR env > scratch.template > platform default (/tmp/pi or <os.tmpdir()>/pi)."
+          "description": "Scratch directory path, either fixed (e.g. ~/.cache/tmp/pi-scratch) or a template containing {sessionId} (e.g. ~/.cache/tmp/pi-{sessionId}, replaced by the sanitized session id). Must be absolute or start with ~ / $HOME, and contain no .. traversal. The expansion is the exact directory. Precedence: PI_PERMISSION_TMPDIR env > scratch.dir > platform default (/tmp/pi or <os.tmpdir()>/pi)."
         }
       }
     }

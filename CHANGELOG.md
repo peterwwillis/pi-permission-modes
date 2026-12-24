@@ -7,15 +7,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
-- **Configurable scratch directory template.** Global config `scratch.template`
-  (for example `~/.cache/tmp/pi-{sessionId}`) sets the exact per-session scratch
-  directory, expanding `~`/`$HOME` and the sanitized session id. Global only;
-  a project config cannot set or widen it. Invalid templates (missing
-  `{sessionId}`, relative paths, `..` traversal) warn and fall back to the
-  platform default. Precedence: `PI_PERMISSION_TMPDIR` > `scratch.template` >
-  default. Custom-template parents are not chmodded to `1777`, and stale
-  sweeping only removes template-matching folders carrying the extension's
-  marker file so unrelated sibling directories stay untouched.
+- **Configurable scratch directory path.** Global config `scratch.dir` accepts
+  either a fixed path (e.g. `~/.cache/tmp/pi-scratch`) or a template containing
+  `{sessionId}` (e.g. `~/.cache/tmp/pi-{sessionId}`), expanding `~`/`$HOME` and
+  the sanitized session id. Global only; a project config cannot set or widen
+  it. Invalid values (relative paths, `..` traversal) warn and fall back to the
+  platform default. Precedence: `PI_PERMISSION_TMPDIR` > `scratch.dir` >
+  default. Custom paths are not chmodded to `1777`, and stale sweeping only
+  removes template-matching folders carrying the extension's marker file so
+  unrelated sibling directories stay untouched (a fixed path is not swept).
 
 ### Changed
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`

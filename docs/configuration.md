@@ -60,7 +60,7 @@ extension never runs without a configuration.
 | `groups` | object | Reusable permission fragments; a mode composes them via its `extends` list ([modes.md, Groups](modes.md#groups)) |
 | `plan` | object | Plan approval: `approveMode` (default `build`), `approveMessage` (`{path}` is replaced by the plan path) and `approvePrompt` (default `true`; `false` = no Accept/Decline prompt, approve with `/plan approve [mode]`). Global only ([modes.md, Approving a plan](modes.md#approving-a-plan)) |
 | `shells` | object | Background shells: `enabled` (default true), `maxConcurrent` (default 4), `notify` (`wake`, `note`, `none`; default `wake`). A project may only tighten ([shells.md](shells.md#configuration)) |
-| `scratch` | object | Session scratch directory: `template` (e.g. `~/.cache/tmp/pi-{sessionId}`) gives the exact per-session path. Must contain `{sessionId}`, be absolute or start with `~` / `$HOME`, and contain no `..` traversal. Global only; precedence is `PI_PERMISSION_TMPDIR` > `scratch.template` > platform default ([sandbox.md, Scratch directory](sandbox.md#scratch-directory)) |
+| `scratch` | object | Session scratch directory: `dir` is either a fixed path (e.g. `~/.cache/tmp/pi-scratch`) or a template containing `{sessionId}` (e.g. `~/.cache/tmp/pi-{sessionId}`), which expands to the sanitized session id. Must be absolute or start with `~` / `$HOME`, and contain no `..` traversal. Global only; precedence is `PI_PERMISSION_TMPDIR` > `scratch.dir` > platform default ([sandbox.md, Scratch directory](sandbox.md#scratch-directory)) |
 
 Each mode holds a `sandbox` block ([sandbox.md](sandbox.md)) and a
 `permission` block ([permissions.md](permissions.md)).
@@ -168,7 +168,7 @@ until the shipped defaults change again.
 | Variable | Effect |
 |---|---|
 | `PI_PERMISSION_MODE` | Exported by the extension with the current mode so child pi processes (subagents) adopt it. Read at startup only when no flag or session entry applies |
-| `PI_PERMISSION_TMPDIR` | Overrides the scratch directory base, ahead of the global `scratch.template` and the platform default (`/tmp/pi`; see [sandbox.md, Scratch directory](sandbox.md#scratch-directory)) |
+| `PI_PERMISSION_TMPDIR` | Overrides the scratch directory base, ahead of the global `scratch.dir` and the platform default (`/tmp/pi`; see [sandbox.md, Scratch directory](sandbox.md#scratch-directory)) |
 | `TMPDIR` | Set inside every bash run to the session's scratch directory |
 
 ## Shape

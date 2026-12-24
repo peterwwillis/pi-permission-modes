@@ -322,11 +322,12 @@ export const SHELLS_DEFAULTS: Required<ShellsConfig> = {
  */
 export interface ScratchConfig {
   /**
-   * Per-session path template. Must contain `{sessionId}` (expanded to the
-   * sanitized session id), be absolute (or start with `~` / `$HOME`), and must
-   * not contain `..` path traversal. The result is the exact session directory.
+   * Scratch directory path, either fixed or a template containing `{sessionId}`
+   * (expanded to the sanitized session id). Must be absolute (or start with `~`
+   * / `$HOME`) and must not contain `..` path traversal. The result is the
+   * exact directory (no extra subdirectory added).
    */
-  template?: string;
+  dir?: string;
 }
 
 /** A configurable extension shortcut; an empty array disables it. */
@@ -351,7 +352,7 @@ export interface PermissionModeConfig {
   plan?: PlanApprovalConfig;
   /** Background shells. Global config; a project may only tighten. */
   shells?: ShellsConfig;
-  /** Session scratch directory template. Global config only. */
+  /** Session scratch directory path/template. Global config only. */
   scratch?: ScratchConfig;
   /** Optional footer template. Project configs cannot override it. */
   statusFormat?: string;

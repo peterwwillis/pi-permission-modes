@@ -134,7 +134,7 @@ import {
 import { decideBashChainDetailed, decideDetailed } from "./resolve.ts";
 import { SandboxController, commandFilesDir, networkFiltered, runtimeInstallDir, withDeniedReads } from "./sandbox.ts";
 import { windowsReadGrants, withWindowsReads } from "./sandbox-win.ts";
-import { ensureScratchDir, resolveScratchDir, sweepScratchDirs, sweepTemplateScratchDirs, withScratchDir } from "./scratch.ts";
+import { ensureScratchDir, resolveScratchDir, sweepConfiguredScratchDirs, sweepScratchDirs, withScratchDir } from "./scratch.ts";
 import {
   CLASSIFIER_DEFAULTS,
   type ModeDef,
@@ -1725,7 +1725,7 @@ export default async function (pi: ExtensionAPI) {
     // session id (a resumed session finds its files); stale siblings swept.
     const resolvedScratch = resolveScratchDir({
       sessionId: ctx.sessionManager.getSessionId?.(),
-      template: config.scratch?.template,
+      dir: config.scratch?.dir,
     });
     if (resolvedScratch.warning) warn(resolvedScratch.warning);
     const dir = resolvedScratch.dir;
@@ -1735,10 +1735,11 @@ export default async function (pi: ExtensionAPI) {
       // newer name first, the older one is kept for its 0.0.26-era behavior).
       process.env.CLAUDE_CODE_TMPDIR = dir;
       process.env.CLAUDE_TMPDIR = dir;
-      if (resolvedScratch.source === "config" && resolvedScratch.template) {
-        // Custom template: only marked sibling folders matching the template
-        // basename are swept; unrelated directories in the parent are untouched.
-        sweepTemplateScratchDirs(resolvedScratch.template, dir);
+      if (resolvedScratch.source === "config" && resolvedScratch.setting) {
+        // Configured dir: only marked sibling folders matching a {sessionId}
+        // template basename are swept; fixed paths and unrelated directories
+        // in the parent are untouched.
+        sweepConfiguredScratchDirs(resolvedScratch.setting, dir);
       } else {
         sweepScratchDirs(resolvedScratch.base, dir);
       }

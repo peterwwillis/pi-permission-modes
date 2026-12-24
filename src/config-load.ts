@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { docRef } from "./docs.ts";
 import type { PlanApprovalConfig } from "./plan-approval.ts";
 import { expandHome } from "./resolve.ts";
-import { scratchTemplateError } from "./scratch.ts";
+import { scratchDirError } from "./scratch.ts";
 import {
   CLASSIFIER_DEFAULTS,
   type ClassifierConfig,
@@ -765,7 +765,7 @@ function warnModeContradictions(name: string, mode: ModeDef, onError: OnError): 
   }
 }
 
-/** The top-level `scratch` block: typed fields only, invalid templates warned and dropped. */
+/** The top-level `scratch` block: typed fields only, invalid paths warned and dropped. */
 export function sanitizeScratch(raw: unknown, where: string, onError: OnError): ScratchConfig | undefined {
   if (raw === undefined) return undefined;
   if (!isPlainObject(raw)) {
@@ -774,13 +774,13 @@ export function sanitizeScratch(raw: unknown, where: string, onError: OnError): 
   }
   const out: ScratchConfig = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (k === "template") {
+    if (k === "dir") {
       if (typeof v !== "string") {
-        onError(`permission-mode: ${where}: scratch.template must be a string; ignoring`);
+        onError(`permission-mode: ${where}: scratch.dir must be a string; ignoring`);
       } else {
-        const invalid = scratchTemplateError(v);
+        const invalid = scratchDirError(v);
         if (invalid) onError(`permission-mode: ${where}: ${invalid}; ignoring`);
-        else out.template = v.trim();
+        else out.dir = v.trim();
       }
     } else {
       onError(`permission-mode: ${where}: unknown key scratch.${k}; ignoring`);

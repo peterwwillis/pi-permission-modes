@@ -9,15 +9,15 @@ import {
   SCRATCH_MAX_AGE_MS,
   SCRATCH_SESSION_TOKEN,
   ensureScratchDir,
-  expandScratchTemplate,
+  expandScratchDir,
   hasScratchMarker,
   resolveScratchDir,
   scratchBase,
   scratchBaseOverridden,
+  scratchDirError,
   scratchDirName,
-  scratchTemplateError,
+  sweepConfiguredScratchDirs,
   sweepScratchDirs,
-  sweepTemplateScratchDirs,
   withScratchDir,
 } from "./scratch.ts";
 
@@ -140,36 +140,42 @@ test("scratchBaseOverridden: blank counts as unset (consistent with scratchBase)
   assert.equal(scratchBaseOverridden({ [SCRATCH_BASE_ENV]: "/x" }), true);
 });
 
-test("scratch template: expands ~/$HOME and sanitized session id to the exact session directory", () => {
+test("scratch.dir: fixed path and {sessionId} template expand exactly; template sanitizes id and ~/$HOME", () => {
   const home = os.homedir();
+  assert.equal(expandScratchDir("~/.cache/tmp/pi-scratch", "sess-1"), path.join(home, ".cache/tmp/pi-scratch"));
+  assert.equal(expandScratchDir("$HOME/.cache/tmp/pi-scratch", undefined), path.join(home, ".cache/tmp/pi-scratch"));
+  assert.equal(expandScratchDir("/var/scratch/fixed", "sess-1"), "/var/scratch/fixed");
   assert.equal(
-    expandScratchTemplate("~/.cache/tmp/pi-{sessionId}", "2026-09-22T10-11-12_abc-123"),
+    expandScratchDir("~/.cache/tmp/pi-{sessionId}", "2026-09-22T10-11-12_abc-123"),
     path.join(home, ".cache/tmp/pi-2026-09-22T10-11-12_abc-123"),
   );
   assert.equal(
-    expandScratchTemplate("$HOME/.cache/tmp/pi-{sessionId}", "../evil/../id"),
+    expandScratchDir("$HOME/.cache/tmp/pi-{sessionId}", "../evil/../id"),
     path.join(home, ".cache/tmp/pi-evil_.._id"),
   );
-  assert.equal(expandScratchTemplate("/var/scratch/s-{sessionId}", undefined, () => "fb"), "/var/scratch/s-fb");
+  assert.equal(expandScratchDir("/var/scratch/s-{sessionId}", undefined, () => "fb"), "/var/scratch/s-fb");
   assert.ok(SCRATCH_SESSION_TOKEN.includes("sessionId"));
 });
 
-test("scratchTemplateError: rejects missing token, relative paths, traversal and emptiness", () => {
-  assert.match(scratchTemplateError("/tmp/pi") ?? "", /must contain \{sessionId\}/);
-  assert.match(scratchTemplateError(".cache/pi-{sessionId}") ?? "", /absolute/);
-  assert.match(scratchTemplateError("/tmp/../pi-{sessionId}") ?? "", /traversal|\.\./);
-  assert.match(scratchTemplateError("~/x/../pi-{sessionId}") ?? "", /traversal|\.\./);
-  assert.match(scratchTemplateError("   ") ?? "", /empty/);
-  assert.equal(scratchTemplateError("/tmp/pi-{sessionId}"), undefined);
-  assert.equal(scratchTemplateError("~/.cache/tmp/pi-{sessionId}"), undefined);
-  assert.equal(scratchTemplateError("$HOME/.cache/tmp/pi-{sessionId}"), undefined);
+test("scratchDirError: allows fixed paths and templates, rejects relative paths, traversal and emptiness", () => {
+  assert.equal(scratchDirError("/tmp/pi"), undefined);
+  assert.equal(scratchDirError("~/.cache/tmp/pi-scratch"), undefined);
+  assert.equal(scratchDirError("$HOME/.cache/tmp/pi-scratch"), undefined);
+  assert.equal(scratchDirError("/tmp/pi-{sessionId}"), undefined);
+  assert.equal(scratchDirError("~/.cache/tmp/pi-{sessionId}"), undefined);
+  assert.match(scratchDirError(".cache/pi-scratch") ?? "", /absolute/);
+  assert.match(scratchDirError(".cache/pi-{sessionId}") ?? "", /absolute/);
+  assert.match(scratchDirError("/tmp/../pi-scratch") ?? "", /traversal|\.\./);
+  assert.match(scratchDirError("~/x/../pi-{sessionId}") ?? "", /traversal|\.\./);
+  assert.match(scratchDirError("   ") ?? "", /empty/);
 });
 
-test("resolveScratchDir: precedence env > config template > platform default; invalid template warns", () => {
+test("resolveScratchDir: precedence env > config scratch.dir > platform default; fixed and template both work", () => {
   const template = "~/.cache/tmp/pi-{sessionId}";
+  const fixed = "~/.cache/tmp/pi-fixed";
   const env = resolveScratchDir({
     sessionId: "s1",
-    template,
+    dir: template,
     platform: "linux",
     env: { [SCRATCH_BASE_ENV]: "/var/scratch" },
   });
@@ -177,11 +183,18 @@ test("resolveScratchDir: precedence env > config template > platform default; in
   assert.equal(env.dir, "/var/scratch/s1");
   assert.equal(env.sharedBase, false);
 
-  const cfg = resolveScratchDir({ sessionId: "s1", template, platform: "linux", env: {} });
+  const cfg = resolveScratchDir({ sessionId: "s1", dir: template, platform: "linux", env: {} });
   assert.equal(cfg.source, "config");
   assert.equal(cfg.dir, path.join(os.homedir(), ".cache/tmp/pi-s1"));
   assert.equal(cfg.sharedBase, false);
-  assert.equal(cfg.template, template);
+  assert.equal(cfg.setting, template);
+
+  const cfgFixed1 = resolveScratchDir({ sessionId: "s1", dir: fixed, platform: "linux", env: {} });
+  const cfgFixed2 = resolveScratchDir({ sessionId: "s2", dir: fixed, platform: "linux", env: {} });
+  assert.equal(cfgFixed1.source, "config");
+  assert.equal(cfgFixed1.dir, path.join(os.homedir(), ".cache/tmp/pi-fixed"));
+  assert.equal(cfgFixed1.dir, cfgFixed2.dir);
+  assert.equal(cfgFixed1.sharedBase, false);
 
   const def = resolveScratchDir({ sessionId: "s1", platform: "linux", env: {} });
   assert.equal(def.source, "default");
@@ -193,7 +206,7 @@ test("resolveScratchDir: precedence env > config template > platform default; in
 
   const blankEnv = resolveScratchDir({
     sessionId: "s1",
-    template: "/x/pi-{sessionId}",
+    dir: "/x/pi-{sessionId}",
     platform: "linux",
     env: { [SCRATCH_BASE_ENV]: "  " },
   });
@@ -202,7 +215,7 @@ test("resolveScratchDir: precedence env > config template > platform default; in
 
   const bad = resolveScratchDir({
     sessionId: "s1",
-    template: "/tmp/bad/{sessionId}/../x",
+    dir: "/tmp/bad/{sessionId}/../x",
     platform: "linux",
     env: {},
   });
@@ -211,7 +224,7 @@ test("resolveScratchDir: precedence env > config template > platform default; in
   assert.match(bad.warning ?? "", /\.\./);
 });
 
-test("ensureScratchDir: custom-template parent is not chmodded to 1777, marker written", () => {
+test("ensureScratchDir: configured parent is not chmodded to 1777, marker written", () => {
   const root = mkdtempSync(path.join(tmpdir(), "perm-template-parent-"));
   try {
     const parent = path.join(root, "cache", "tmp");
@@ -228,7 +241,7 @@ test("ensureScratchDir: custom-template parent is not chmodded to 1777, marker w
   }
 });
 
-test("sweepTemplateScratchDirs: removes only stale template-matching marked folders, unrelated siblings stay", () => {
+test("sweepConfiguredScratchDirs: only stale template-matching marked folders are removed; fixed paths not swept", () => {
   const root = mkdtempSync(path.join(tmpdir(), "perm-template-sweep-"));
   try {
     const parent = path.join(root, "tmp");
@@ -254,7 +267,7 @@ test("sweepTemplateScratchDirs: removes only stale template-matching marked fold
     symlinkSync(path.join(parent, "target"), path.join(parent, "pi-link"));
     lutimesSync(path.join(parent, "pi-link"), old, old); // link matching pattern: skipped via lstat
 
-    assert.deepEqual(sweepTemplateScratchDirs(template, current, { now }), ["pi-stale"]);
+    assert.deepEqual(sweepConfiguredScratchDirs(template, current, { now }), ["pi-stale"]);
     assert.ok(!existsSync(path.join(parent, "pi-stale")));
     assert.ok(existsSync(current));
     assert.ok(existsSync(path.join(parent, "pi-fresh")));
@@ -265,7 +278,14 @@ test("sweepTemplateScratchDirs: removes only stale template-matching marked fold
     assert.ok(existsSync(path.join(parent, "target")));
 
     // Token in a parent segment has no fixed parent: no sweep.
-    assert.deepEqual(sweepTemplateScratchDirs(path.join(parent, "{sessionId}", "scratch"), current, { now }), []);
+    assert.deepEqual(sweepConfiguredScratchDirs(path.join(parent, "{sessionId}", "scratch"), current, { now }), []);
+
+    // A fixed path has no template pattern: no sibling sweep at all.
+    const fixed = mk("fixed-scratch", true, old);
+    const fixedSibling = mk("fixed-scratch-sibling", true, old);
+    assert.deepEqual(sweepConfiguredScratchDirs(fixed, fixed, { now }), []);
+    assert.ok(existsSync(fixed));
+    assert.ok(existsSync(fixedSibling));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

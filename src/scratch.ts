@@ -8,7 +8,8 @@
  * `<os.tmpdir()>/pi` elsewhere (Windows has no /tmp — and no OS sandbox, so
  * there the folder is instruction + policy bounds only). PI_PERMISSION_TMPDIR
  * overrides the base (e.g. a noexec /tmp); otherwise the global config's
- * `scratch.template` (with `{sessionId}`) may give the exact per-session path.
+ * `scratch.dir` (a fixed path or a `{sessionId}` template) may give the exact
+ * session path.
  *
  * Sandbox-wise the base is shared by every pi session on the host: it is in
  * the shipped `allowWrite`. Instruction-wise each session gets its own folder:
@@ -38,10 +39,10 @@ import type { SandboxProfile } from "./schema.ts";
 /** Env var overriding the scratch base directory. */
 export const SCRATCH_BASE_ENV = "PI_PERMISSION_TMPDIR";
 
-/** Token a `scratch.template` must contain; expanded to the sanitized session id. */
+/** Token in a `scratch.dir` template; expanded to the sanitized session id. A path without it is fixed. */
 export const SCRATCH_SESSION_TOKEN = "{sessionId}";
 
-/** Marker file written into extension-created session folders (lets a template sweep tell ours from a user's). */
+/** Marker file written into extension-created session folders (lets a configured-path sweep tell ours from a user's). */
 export const SCRATCH_MARKER = ".pi-permission-modes-scratch";
 
 /** Sibling session folders untouched this long are removed at session start. */
@@ -64,34 +65,36 @@ export function scratchBase(platform: NodeJS.Platform = process.platform, env: N
   return defaultScratchBase(platform);
 }
 
-/** Why a `scratch.template` is invalid, or undefined when it is usable. */
-export function scratchTemplateError(template: string): string | undefined {
-  const t = template.trim();
-  if (!t) return "scratch.template must not be empty";
-  if (!t.includes(SCRATCH_SESSION_TOKEN)) return `scratch.template must contain ${SCRATCH_SESSION_TOKEN}`;
-  if (t.includes("\0")) return "scratch.template must not contain a NUL byte";
-  if (t.split(/[\\/]+/).includes("..")) return "scratch.template must not contain '..' path traversal";
+/** Why a `scratch.dir` value is invalid, or undefined when it is usable. */
+export function scratchDirError(value: string): string | undefined {
+  const t = value.trim();
+  if (!t) return "scratch.dir must not be empty";
+  if (t.includes("\0")) return "scratch.dir must not contain a NUL byte";
+  if (t.split(/[\\/]+/).includes("..")) return "scratch.dir must not contain '..' path traversal";
   const expanded = expandHome(t);
-  if (!path.isAbsolute(expanded)) return "scratch.template must be an absolute path (or start with ~ / $HOME)";
+  if (!path.isAbsolute(expanded)) return "scratch.dir must be an absolute path (or start with ~ / $HOME)";
   return undefined;
 }
 
-function expandTemplateWithName(template: string, name: string): string {
-  const expanded = expandHome(template.trim());
+function expandDirWithName(setting: string, name: string): string {
+  const expanded = expandHome(setting.trim());
   return path.resolve(expanded.split(SCRATCH_SESSION_TOKEN).join(name));
 }
 
 /**
- * Expand a `scratch.template` for one session: `~`/`$HOME` expand and
- * `{sessionId}` becomes the sanitized session id. The result is the exact
- * session directory (no extra subdirectory added).
+ * Expand a `scratch.dir` value for one session: `~`/`$HOME` expand, and a
+ * `{sessionId}` token becomes the sanitized session id. A value without the
+ * token is a fixed directory path. The result is the exact directory (no
+ * extra subdirectory added).
  */
-export function expandScratchTemplate(
-  template: string,
+export function expandScratchDir(
+  setting: string,
   sessionId: string | undefined,
   fallback?: () => string,
 ): string {
-  return expandTemplateWithName(template, scratchDirName(sessionId, fallback));
+  const expanded = expandHome(setting.trim());
+  if (!expanded.includes(SCRATCH_SESSION_TOKEN)) return path.resolve(expanded);
+  return path.resolve(expanded.split(SCRATCH_SESSION_TOKEN).join(scratchDirName(sessionId, fallback)));
 }
 
 /**
@@ -107,9 +110,9 @@ export function scratchDirName(sessionId: string | undefined, fallback: () => st
  * Create the session folder (mode 0700) and, when the base is one of ours and
  * doesn't exist yet, the base too — sticky and world-writable like /tmp, so
  * other users on the host can create their own session folders beside it
- * (`sharedBase:false` for a user-overridden base or custom template: plain
- * mkdir, no chmod). A marker file identifies the folder as ours for the safe
- * template sweep. Touches the folder so the age sweep sees it as live.
+ * (`sharedBase:false` for a user-overridden base or configured directory:
+ * plain mkdir, no chmod). A marker file identifies the folder as ours for the
+ * safe configured-path sweep. Touches the folder so the age sweep sees it as live.
  * Returns false when the folder can't be created; nothing throws.
  */
 export function ensureScratchDir(dir: string, opts: { sharedBase?: boolean } = {}): boolean {
@@ -150,7 +153,7 @@ export function ensureScratchDir(dir: string, opts: { sharedBase?: boolean } = {
     try {
       writeFileSync(path.join(dir, SCRATCH_MARKER), "pi-permission-modes session scratch directory\n", { mode: 0o600 });
     } catch {
-      // best-effort: the marker only tells a custom-template sweep this folder is ours
+      // best-effort: the marker only tells a configured-path sweep this folder is ours
     }
     const now = new Date();
     utimesSync(dir, now, now);
@@ -216,11 +219,11 @@ function sweepEntries(
   return removed;
 }
 
-/** The fixed parent + basename pattern of a tempting `scratch.template`, or undefined when the token moves the parent. */
-export function scratchTemplateSweepTarget(template: string): { parent: string; match: (name: string) => boolean } | undefined {
-  if (scratchTemplateError(template)) return undefined;
-  const expanded = path.resolve(expandHome(template.trim()));
-  if (!path.basename(expanded).includes(SCRATCH_SESSION_TOKEN)) return undefined;
+/** The fixed parent + basename pattern of a `scratch.dir` template, or undefined for a fixed path / moving parent. */
+export function scratchDirSweepTarget(setting: string): { parent: string; match: (name: string) => boolean } | undefined {
+  if (scratchDirError(setting)) return undefined;
+  const expanded = path.resolve(expandHome(setting.trim()));
+  if (!path.basename(expanded).includes(SCRATCH_SESSION_TOKEN)) return undefined; // fixed path: no sibling sweep
   if (path.dirname(expanded).includes(SCRATCH_SESSION_TOKEN)) return undefined;
   const parts = path.basename(expanded).split(SCRATCH_SESSION_TOKEN).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const re = new RegExp(`^${parts.join(".*")}$`);
@@ -228,42 +231,43 @@ export function scratchTemplateSweepTarget(template: string): { parent: string; 
 }
 
 /**
- * Safe stale sweep for a custom `scratch.template`: only sibling directories
+ * Safe stale sweep for a configured `scratch.dir`: only sibling directories
  * whose name matches the template's basename pattern AND that contain the
- * extension's marker file are removed. The parent of a custom template (e.g.
+ * extension's marker file are removed. A fixed path has no template pattern,
+ * so nothing is swept. The parent of a configured directory (e.g.
  * `~/.cache/tmp`) may hold unrelated user directories, so nothing else is
  * touched. Templates whose `{sessionId}` is in a parent segment have no fixed
- * parent; no sweep is done there. Returns the names removed.
+ * parent; no sweep is done there either. Returns the names removed.
  */
-export function sweepTemplateScratchDirs(
-  template: string,
+export function sweepConfiguredScratchDirs(
+  setting: string,
   keep: string,
   opts: { maxAgeMs?: number; now?: number } = {},
 ): string[] {
-  const target = scratchTemplateSweepTarget(template);
+  const target = scratchDirSweepTarget(setting);
   if (!target) return [];
   return sweepEntries(target.parent, keep, opts, (name) => target.match(name) && hasScratchMarker(path.join(target.parent, name)));
 }
 
-/** Result of resolving this session's scratch directory: env > config template > platform default. */
+/** Result of resolving this session's scratch directory: env > config `scratch.dir` > platform default. */
 export interface ScratchDirResolution {
   dir: string;
   source: "env" | "config" | "default";
-  /** Base directory used for the default/env sweep (for a custom template, the template parent). */
+  /** Base directory used for the default/env sweep (for a configured dir, its parent). */
   base: string;
   /** True only for the shared platform default base (sticky/world-writable, safe to sweep all siblings). */
   sharedBase: boolean;
-  /** The configured template when source is "config". */
-  template?: string;
-  /** Warning when a configured template was invalid and the default was used. */
+  /** The configured `scratch.dir` value when source is "config". */
+  setting?: string;
+  /** Warning when a configured directory was invalid and the default was used. */
   warning?: string;
 }
 
-/** Resolve the session scratch directory with precedence env > config template > platform default. */
+/** Resolve the session scratch directory with precedence env > config `scratch.dir` > platform default. */
 export function resolveScratchDir(
   opts: {
     sessionId?: string;
-    template?: string;
+    dir?: string;
     platform?: NodeJS.Platform;
     env?: NodeJS.ProcessEnv;
     fallback?: () => string;
@@ -277,13 +281,13 @@ export function resolveScratchDir(
     const base = path.resolve(override);
     return { dir: path.join(base, name), source: "env", base, sharedBase: false };
   }
-  const template = opts.template?.trim();
+  const setting = opts.dir?.trim();
   let warning: string | undefined;
-  if (template) {
-    const invalid = scratchTemplateError(template);
+  if (setting) {
+    const invalid = scratchDirError(setting);
     if (!invalid) {
-      const dir = expandTemplateWithName(template, name);
-      return { dir, source: "config", base: path.dirname(dir), sharedBase: false, template };
+      const dir = expandDirWithName(setting, name);
+      return { dir, source: "config", base: path.dirname(dir), sharedBase: false, setting };
     }
     warning = `permission-mode: ignoring ${invalid}; using the default scratch base`;
   }
