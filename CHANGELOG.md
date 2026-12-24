@@ -95,6 +95,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   path inside the temporary directory. Only the temporary directory itself
   and a folder above it are refused now, as the runtime does
   ([#38](https://github.com/wynainfo/pi-permission-modes/issues/38)).
+- Windows: `/sandbox install` answered No left a profile read grant from an
+  earlier install in place, while the result line said the profile was not
+  readable. It now removes that grant, and says so; if the runtime refuses
+  (another session's sandboxed command is running), the line says the
+  profile is still readable
+  ([#39](https://github.com/wynainfo/pi-permission-modes/issues/39)).
 
 ## [2.7.2]
 

@@ -45,6 +45,10 @@ function fakeWindowsRuntime(
     profileWarnings?: string[];
     /** An initialize rejection with a runtime error code (consumed like failInits). */
     failInitCodes?: { code: string; message: string }[];
+    /** forgetWindowsProfileReadAsync rejects with this message. */
+    failForget?: string;
+    /** getWindowsProfileReadStatusAsync rejects with this message (checked per call). */
+    failStatus?: string;
   } = {},
 ) {
   const calls: string[] = [];
@@ -100,8 +104,14 @@ function fakeWindowsRuntime(
       };
     },
     getWindowsWfpStatusAsync: async () => ({ state: wfp.state, filters: wfp.state === "installed" ? 6 : 0, allowLoopback: wfp.allowLoopback }),
+    forgetWindowsProfileReadAsync: async () => {
+      calls.push("profile-forget");
+      if (opts.failForget) throw new Error(opts.failForget);
+      grant.state = "none";
+    },
     getWindowsProfileReadStatusAsync: async () => {
       calls.push("profile-status");
+      if (opts.failStatus) throw new Error(opts.failStatus);
       return grant;
     },
     windowsProfileReadEnv: (status: { env: Record<string, string> }, env: Record<string, string | undefined>) =>
@@ -381,6 +391,43 @@ test("controller (win32): windowsSetup passes the install choices on and reports
   assert.equal(o2.allowLoopback, false);
   assert.equal(o2.skipProfileGrant, true);
   assert.equal(o2.force, true);
+  assert.equal(fake.calls.includes("profile-forget"), false, "no grant recorded: nothing to remove");
+});
+
+test("controller (win32): an install answered No removes a grant an earlier install recorded, and says so; a failed removal is reported as still readable (#39)", async () => {
+  const fake = fakeWindowsRuntime({ argv: passingProbe, profile: { state: "current", exclusions: ["C:\\Users\\me\\.ssh"], ungrantedOnly: ["C:\\Users\\me\\AppData\\Local\\Temp"] } });
+  const c = new SandboxController();
+  const notes: string[] = [];
+  await baseInit(c, fake, notes);
+  const stages: string[] = [];
+  const line = await c.windowsSetup("install", { allowLoopback: false, profileGrant: false, onStage: (s) => stages.push(s) });
+  assert.match(line, /Loopback closed; your profile not readable \(the grant from an earlier install was removed\)\.$/);
+  assert.equal(fake.calls.filter((x) => x === "profile-forget").length, 1);
+  assert.ok(stages.includes("removing the profile read grant of an earlier install, minutes"));
+  assert.ok(fake.calls.lastIndexOf("profile-forget") < fake.calls.lastIndexOf("initialize"), "removed before this session initializes again");
+  assert.equal(c.windowsStatus()?.profileRead, "absent");
+  // Answered Yes: the grant is the install's to refresh, never removed.
+  const yes = fakeWindowsRuntime({ argv: passingProbe, profile: { state: "current", exclusions: ["C:\\Users\\me\\.ssh"], ungrantedOnly: [] } });
+  const c2 = new SandboxController();
+  await baseInit(c2, yes, notes);
+  await c2.windowsSetup("install", { allowLoopback: false, profileGrant: true });
+  assert.equal(yes.calls.includes("profile-forget"), false);
+  // The runtime refuses while another session's command runs: the line says the profile stays readable.
+  const busy = fakeWindowsRuntime({ argv: passingProbe, profile: { state: "current", exclusions: ["C:\\Users\\me\\.ssh"], ungrantedOnly: [] }, failForget: "kept_grants_in_use: pi (pid 4242) holds a grant" });
+  const c3 = new SandboxController();
+  await baseInit(c3, busy, notes);
+  const busyLine = await c3.windowsSetup("install", { allowLoopback: false, profileGrant: false });
+  assert.match(busyLine, /your profile still readable: the grant from an earlier install could not be removed \(kept_grants_in_use: pi \(pid 4242\) holds a grant\)\. Close the other pi sessions and run \/sandbox install again, or \/sandbox uninstall\.$/);
+  assert.equal(c3.windowsStatus()?.profileRead, "granted", "the refused grant stays in place and is reported as readable");
+  // The grant's own record cannot be read: the line does not claim the profile is readable.
+  const brokenOpts = { argv: passingProbe, profile: { state: "current" as const, exclusions: ["C:\\Users\\me\\.ssh"], ungrantedOnly: [] }, failStatus: undefined as string | undefined };
+  const broken = fakeWindowsRuntime(brokenOpts);
+  const c4 = new SandboxController();
+  await baseInit(c4, broken, notes);
+  brokenOpts.failStatus = "profile operation in progress";
+  const brokenLine = await c4.windowsSetup("install", { allowLoopback: false, profileGrant: false });
+  assert.match(brokenLine, /your profile possibly still readable: the grant from an earlier install could not be checked \(profile operation in progress\)\. Close the other pi sessions and run \/sandbox install again, or \/sandbox uninstall\.$/);
+  assert.equal(broken.calls.includes("profile-forget"), false, "nothing is removed when the grant's record cannot be read");
 });
 
 const passingProbe = (script: string) => (script.includes("PI-SRT-PROBE") ? ["bash", "-c", "echo PI-SRT-PROBE DONE"] : ["bash", "-c", script]);
