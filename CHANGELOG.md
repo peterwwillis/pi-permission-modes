@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.8.0]
+
 ### Added
 - **Automated CI and releases.** Pull requests and `dev` pushes run `test` and
   `typecheck` in GitHub Actions; merges to `main` pass the same gate and then
