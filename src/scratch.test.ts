@@ -5,12 +5,19 @@ import path from "node:path";
 import test from "node:test";
 import {
   SCRATCH_BASE_ENV,
+  SCRATCH_MARKER,
   SCRATCH_MAX_AGE_MS,
+  SCRATCH_SESSION_TOKEN,
   ensureScratchDir,
+  expandScratchTemplate,
+  hasScratchMarker,
+  resolveScratchDir,
   scratchBase,
   scratchBaseOverridden,
   scratchDirName,
+  scratchTemplateError,
   sweepScratchDirs,
+  sweepTemplateScratchDirs,
   withScratchDir,
 } from "./scratch.ts";
 
@@ -131,4 +138,135 @@ test("scratchBaseOverridden: blank counts as unset (consistent with scratchBase)
   assert.equal(scratchBaseOverridden({}), false);
   assert.equal(scratchBaseOverridden({ [SCRATCH_BASE_ENV]: "  " }), false);
   assert.equal(scratchBaseOverridden({ [SCRATCH_BASE_ENV]: "/x" }), true);
+});
+
+test("scratch template: expands ~/$HOME and sanitized session id to the exact session directory", () => {
+  const home = os.homedir();
+  assert.equal(
+    expandScratchTemplate("~/.cache/tmp/pi-{sessionId}", "2026-09-22T10-11-12_abc-123"),
+    path.join(home, ".cache/tmp/pi-2026-09-22T10-11-12_abc-123"),
+  );
+  assert.equal(
+    expandScratchTemplate("$HOME/.cache/tmp/pi-{sessionId}", "../evil/../id"),
+    path.join(home, ".cache/tmp/pi-evil_.._id"),
+  );
+  assert.equal(expandScratchTemplate("/var/scratch/s-{sessionId}", undefined, () => "fb"), "/var/scratch/s-fb");
+  assert.ok(SCRATCH_SESSION_TOKEN.includes("sessionId"));
+});
+
+test("scratchTemplateError: rejects missing token, relative paths, traversal and emptiness", () => {
+  assert.match(scratchTemplateError("/tmp/pi") ?? "", /must contain \{sessionId\}/);
+  assert.match(scratchTemplateError(".cache/pi-{sessionId}") ?? "", /absolute/);
+  assert.match(scratchTemplateError("/tmp/../pi-{sessionId}") ?? "", /traversal|\.\./);
+  assert.match(scratchTemplateError("~/x/../pi-{sessionId}") ?? "", /traversal|\.\./);
+  assert.match(scratchTemplateError("   ") ?? "", /empty/);
+  assert.equal(scratchTemplateError("/tmp/pi-{sessionId}"), undefined);
+  assert.equal(scratchTemplateError("~/.cache/tmp/pi-{sessionId}"), undefined);
+  assert.equal(scratchTemplateError("$HOME/.cache/tmp/pi-{sessionId}"), undefined);
+});
+
+test("resolveScratchDir: precedence env > config template > platform default; invalid template warns", () => {
+  const template = "~/.cache/tmp/pi-{sessionId}";
+  const env = resolveScratchDir({
+    sessionId: "s1",
+    template,
+    platform: "linux",
+    env: { [SCRATCH_BASE_ENV]: "/var/scratch" },
+  });
+  assert.equal(env.source, "env");
+  assert.equal(env.dir, "/var/scratch/s1");
+  assert.equal(env.sharedBase, false);
+
+  const cfg = resolveScratchDir({ sessionId: "s1", template, platform: "linux", env: {} });
+  assert.equal(cfg.source, "config");
+  assert.equal(cfg.dir, path.join(os.homedir(), ".cache/tmp/pi-s1"));
+  assert.equal(cfg.sharedBase, false);
+  assert.equal(cfg.template, template);
+
+  const def = resolveScratchDir({ sessionId: "s1", platform: "linux", env: {} });
+  assert.equal(def.source, "default");
+  assert.equal(def.dir, "/tmp/pi/s1");
+  assert.equal(def.sharedBase, true);
+
+  const win = resolveScratchDir({ sessionId: "s1", platform: "win32", env: {} });
+  assert.equal(win.dir, path.join(os.tmpdir(), "pi", "s1"));
+
+  const blankEnv = resolveScratchDir({
+    sessionId: "s1",
+    template: "/x/pi-{sessionId}",
+    platform: "linux",
+    env: { [SCRATCH_BASE_ENV]: "  " },
+  });
+  assert.equal(blankEnv.source, "config");
+  assert.equal(blankEnv.dir, "/x/pi-s1");
+
+  const bad = resolveScratchDir({
+    sessionId: "s1",
+    template: "/tmp/bad/{sessionId}/../x",
+    platform: "linux",
+    env: {},
+  });
+  assert.equal(bad.source, "default");
+  assert.equal(bad.dir, "/tmp/pi/s1");
+  assert.match(bad.warning ?? "", /\.\./);
+});
+
+test("ensureScratchDir: custom-template parent is not chmodded to 1777, marker written", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "perm-template-parent-"));
+  try {
+    const parent = path.join(root, "cache", "tmp");
+    const dir = path.join(parent, "pi-s1");
+    assert.equal(ensureScratchDir(dir, { sharedBase: false }), true);
+    if (process.platform !== "win32") {
+      assert.notEqual(statSync(parent).mode & 0o7777, 0o1777);
+      assert.equal(statSync(dir).mode & 0o777, 0o700);
+    }
+    assert.ok(existsSync(path.join(dir, SCRATCH_MARKER)));
+    assert.equal(hasScratchMarker(dir), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("sweepTemplateScratchDirs: removes only stale template-matching marked folders, unrelated siblings stay", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "perm-template-sweep-"));
+  try {
+    const parent = path.join(root, "tmp");
+    mkdirSync(parent);
+    const now = Date.now();
+    const old = new Date(now - SCRATCH_MAX_AGE_MS - 1000);
+    const template = path.join(parent, "pi-{sessionId}");
+    const mk = (name: string, marker: boolean, when?: Date) => {
+      const p = path.join(parent, name);
+      mkdirSync(p);
+      writeFileSync(path.join(p, "f"), "x");
+      if (marker) writeFileSync(path.join(p, SCRATCH_MARKER), "marker");
+      if (when) utimesSync(p, when, when);
+      return p;
+    };
+    const current = mk("pi-current", true, old); // stale by mtime, but it is ours -> kept
+    mk("pi-stale", true, old);
+    mk("pi-fresh", true);
+    mk("pi-unmarked", false, old); // matches template pattern but no marker -> kept
+    mk("old-notes", true, old); // marked but does not match template pattern -> kept
+    mk("unrelated-user-dir", false, old); // unrelated sibling -> kept
+    mkdirSync(path.join(parent, "target"));
+    symlinkSync(path.join(parent, "target"), path.join(parent, "pi-link"));
+    lutimesSync(path.join(parent, "pi-link"), old, old); // link matching pattern: skipped via lstat
+
+    assert.deepEqual(sweepTemplateScratchDirs(template, current, { now }), ["pi-stale"]);
+    assert.ok(!existsSync(path.join(parent, "pi-stale")));
+    assert.ok(existsSync(current));
+    assert.ok(existsSync(path.join(parent, "pi-fresh")));
+    assert.ok(existsSync(path.join(parent, "pi-unmarked")));
+    assert.ok(existsSync(path.join(parent, "old-notes")));
+    assert.ok(existsSync(path.join(parent, "unrelated-user-dir")));
+    assert.ok(lstatSync(path.join(parent, "pi-link")).isSymbolicLink());
+    assert.ok(existsSync(path.join(parent, "target")));
+
+    // Token in a parent segment has no fixed parent: no sweep.
+    assert.deepEqual(sweepTemplateScratchDirs(path.join(parent, "{sessionId}", "scratch"), current, { now }), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

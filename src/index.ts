@@ -134,7 +134,7 @@ import {
 import { decideBashChainDetailed, decideDetailed } from "./resolve.ts";
 import { SandboxController, commandFilesDir, networkFiltered, runtimeInstallDir, withDeniedReads } from "./sandbox.ts";
 import { windowsReadGrants, withWindowsReads } from "./sandbox-win.ts";
-import { ensureScratchDir, scratchBase, scratchBaseOverridden, scratchDirName, sweepScratchDirs, withScratchDir } from "./scratch.ts";
+import { ensureScratchDir, resolveScratchDir, sweepScratchDirs, sweepTemplateScratchDirs, withScratchDir } from "./scratch.ts";
 import {
   CLASSIFIER_DEFAULTS,
   type ModeDef,
@@ -1723,15 +1723,25 @@ export default async function (pi: ExtensionAPI) {
     // Per-session scratch directory, created up front so the sandbox profile,
     // the bounds, and the awareness prompt all agree on it. Keyed on the
     // session id (a resumed session finds its files); stale siblings swept.
-    const base = scratchBase();
-    const dir = path.join(base, scratchDirName(ctx.sessionManager.getSessionId?.()));
-    if (ensureScratchDir(dir, { sharedBase: !scratchBaseOverridden() })) {
+    const resolvedScratch = resolveScratchDir({
+      sessionId: ctx.sessionManager.getSessionId?.(),
+      template: config.scratch?.template,
+    });
+    if (resolvedScratch.warning) warn(resolvedScratch.warning);
+    const dir = resolvedScratch.dir;
+    if (ensureScratchDir(dir, { sharedBase: resolvedScratch.sharedBase })) {
       scratchDir = dir;
       // The runtime points TMPDIR here inside sandboxed commands (it reads the
       // newer name first, the older one is kept for its 0.0.26-era behavior).
       process.env.CLAUDE_CODE_TMPDIR = dir;
       process.env.CLAUDE_TMPDIR = dir;
-      sweepScratchDirs(base, dir);
+      if (resolvedScratch.source === "config" && resolvedScratch.template) {
+        // Custom template: only marked sibling folders matching the template
+        // basename are swept; unrelated directories in the parent are untouched.
+        sweepTemplateScratchDirs(resolvedScratch.template, dir);
+      } else {
+        sweepScratchDirs(resolvedScratch.base, dir);
+      }
     } else {
       scratchDir = undefined;
       delete process.env.CLAUDE_CODE_TMPDIR;

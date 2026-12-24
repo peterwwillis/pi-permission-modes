@@ -114,20 +114,39 @@ allowlist there. The sandboxed process has no other route out.
 ## Scratch directory
 
 Every session gets its own scratch directory: `/tmp/pi/<session-id>/` on
-Linux and macOS, `<os.tmpdir()>/pi/<session-id>/` on Windows. Override the
-base with `PI_PERMISSION_TMPDIR` (for a `noexec` `/tmp`, for example).
+Linux and macOS, `<os.tmpdir()>/pi/<session-id>/` on Windows. The path comes
+from the first source that is set ([configuration.md](configuration.md)):
 
-The awareness section names it, and `TMPDIR` points there inside bash
-(sandboxed and unsandboxed runs). It is always sandbox-writable and
-in-bounds, even if a config drops `/tmp/pi` from `allowWrite`. `/sandbox`
-shows the path.
+1. `PI_PERMISSION_TMPDIR` (environment variable, the old base override; for a
+   `noexec` `/tmp`, for example)
+2. `scratch.template` in the global config (`~/.pi/agent/permission-mode/permission-mode.json`),
+   for example `~/.cache/tmp/pi-{sessionId}`. `{sessionId}` expands to the
+   sanitized session id, leading `~`/`$HOME` expand, and the expansion is the
+   exact session directory (no extra subdirectory). The template must contain
+   `{sessionId}`, be absolute (or start with `~`/`$HOME`), and contain no `..`
+   traversal; an invalid template warns and falls back to the default.
+3. The platform default base (`/tmp/pi`, or `<os.tmpdir()>/pi` elsewhere).
 
-All sessions on the host share the `/tmp/pi` base (sticky and world-writable
-like `/tmp`; each session folder is `0700`). Nothing is deleted at shutdown:
-`/reload` and resume find their files again. At every session start, sibling
-folders untouched for 7 days are removed (directories only; files and
-symlinks are never touched).
+The awareness section names it, `TMPDIR` points there inside bash (sandboxed
+and unsandboxed runs), and it is always sandbox-writable and in-bounds, even
+if a config drops `/tmp/pi` from `allowWrite`. No shared base directory is
+implicitly added: only the session folder itself is appended to `allowWrite`
+(and keeps its write access in read-only Plan mode). `/sandbox` shows the
+path. A project `.pi/permission-mode.json` cannot set `scratch`.
 
+With the default base, all sessions on the host share `/tmp/pi` (sticky and
+world-writable like `/tmp`; each session folder is `0700`). A custom template
+or `PI_PERMISSION_TMPDIR` base is not chmodded to `1777`: its parent keeps
+the mode it already had, and missing parents are created normally.
+
+Nothing is deleted at shutdown: `/reload` and resume find their files again.
+At every session start, sibling folders untouched for 7 days are removed
+(directories only; files and symlinks are never touched). For a custom
+template, the sweep is safe for a shared parent such as `~/.cache/tmp`: only
+folders whose name matches the template's basename pattern and that contain
+the extension's `.pi-permission-modes-scratch` marker file are removed.
+Unrelated directories in that parent stay untouched. If `{sessionId}` is in
+a parent path segment, the parent varies per session and no sweep is done.
 Plan mode's read-only bash cannot write there, so the pointer is not
 advertised in Plan mode.
 

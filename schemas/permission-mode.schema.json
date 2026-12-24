@@ -91,6 +91,18 @@
           "description": "How the model learns that a shell ended: wake = a turn of its own (default), note = a note in the next turn, none = it polls with bash_output."
         }
       }
+    },
+    "scratch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Session scratch directory template. Global config only; a project config cannot set or widen it.",
+      "properties": {
+        "template": {
+          "type": "string",
+          "pattern": "\\{sessionId\\}",
+          "description": "Path template for the per-session scratch directory, e.g. ~/.cache/tmp/pi-{sessionId}. Must contain {sessionId} (replaced by the sanitized session id), be absolute or start with ~ / $HOME, and contain no .. traversal. The expansion is the exact session directory. Precedence: PI_PERMISSION_TMPDIR env > scratch.template > platform default (/tmp/pi or <os.tmpdir()>/pi)."
+        }
+      }
     }
   },
   "$defs": {

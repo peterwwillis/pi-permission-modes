@@ -938,6 +938,38 @@ test("shells: global settings load, a project may only tighten, wrong types and 
   t.cleanup();
 });
 
+test("scratch: global template loads; project cannot set it; invalid templates warn and drop", () => {
+  const s = sandbox({
+    global: { scratch: { template: "~/.cache/tmp/pi-{sessionId}" } },
+    project: { scratch: { template: "/tmp/project-{sessionId}" } },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.equal(c.scratch?.template, "~/.cache/tmp/pi-{sessionId}");
+  assert.ok(s.errors.some((e) => /project config cannot set scratch/.test(e)));
+  assert.equal(s.errors.length, 1, s.errors.join("; "));
+  s.cleanup();
+
+  const cases: Array<{ template: unknown; pattern: RegExp }> = [
+    { template: "/tmp/pi-fixed", pattern: /must contain \{sessionId\}/ },
+    { template: ".cache/pi-{sessionId}", pattern: /absolute/ },
+    { template: "/tmp/../pi-{sessionId}", pattern: /\.\./ },
+    { template: 5, pattern: /scratch\.template must be a string/ },
+  ];
+  for (const { template, pattern } of cases) {
+    const b = sandbox({ global: { scratch: { template } } });
+    const loaded = loadModeConfig(b.cwd, b.agentDir, (m) => b.errors.push(m));
+    assert.equal(loaded.scratch, undefined);
+    assert.ok(b.errors.some((e) => pattern.test(e)), `${String(template)}: ${b.errors.join("; ")}`);
+    b.cleanup();
+  }
+
+  const unknown = sandbox({ global: { scratch: { template: "/x/pi-{sessionId}", bogus: true } } });
+  const u = loadModeConfig(unknown.cwd, unknown.agentDir, (m) => unknown.errors.push(m));
+  assert.equal(u.scratch?.template, "/x/pi-{sessionId}");
+  assert.ok(unknown.errors.some((e) => /unknown key scratch\.bogus/.test(e)));
+  unknown.cleanup();
+});
+
 test("sandbox.network: unknown nested keys warn instead of silently doing nothing", () => {
   const s = sandbox({
     global: {

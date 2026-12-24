@@ -316,6 +316,19 @@ export const SHELLS_DEFAULTS: Required<ShellsConfig> = {
   notify: "wake",
 };
 
+/**
+ * Session scratch directory settings (global config only). A project config
+ * cannot set or widen it.
+ */
+export interface ScratchConfig {
+  /**
+   * Per-session path template. Must contain `{sessionId}` (expanded to the
+   * sanitized session id), be absolute (or start with `~` / `$HOME`), and must
+   * not contain `..` path traversal. The result is the exact session directory.
+   */
+  template?: string;
+}
+
 /** A configurable extension shortcut; an empty array disables it. */
 export type KeyBindingValue = string | string[];
 
@@ -338,6 +351,8 @@ export interface PermissionModeConfig {
   plan?: PlanApprovalConfig;
   /** Background shells. Global config; a project may only tighten. */
   shells?: ShellsConfig;
+  /** Session scratch directory template. Global config only. */
+  scratch?: ScratchConfig;
   /** Optional footer template. Project configs cannot override it. */
   statusFormat?: string;
   /** Extension shortcuts. Project configs cannot override them. */
