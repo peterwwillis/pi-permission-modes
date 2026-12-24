@@ -14,8 +14,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The workflow updates
   `package.json`/`package-lock.json` and the changelog, commits and tags
   `vX.Y.Z`, publishes a GitHub Release, and publishes the npm package with
-  provenance. `CONTRIBUTING.md` documents the required `NPM_TOKEN` secret and
-  branch-protection bypass.
+  provenance through npm trusted publishing (GitHub Actions OIDC, `release.yml`
+  in the `npm-release` environment, no long-lived token). `CONTRIBUTING.md`
+  documents the trusted-publisher setup and branch-protection bypass.
 - **Configurable extension shortcuts** in the global
   `~/.pi/agent/permission-mode/permission-mode.json`: `keyBindings.sandbox` and
   `keyBindings.network` accept one key, multiple keys, or `[]` to disable. All

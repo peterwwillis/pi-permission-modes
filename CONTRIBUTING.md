@@ -70,8 +70,10 @@ under `## [X.Y.Z]` and leaving an empty `## [Unreleased]`). It commits
 `chore(release): X.Y.Z` as `github-actions[bot]` and tags `vX.Y.Z`; the workflow
 then pushes the commit and tag to `main`, creates the GitHub Release with those
 notes, and publishes `@peterwwillis/pi-permission-modes` to npm with
-`npm publish --access public --provenance`. A concurrency group serialises
-releases. Pushes made with `GITHUB_TOKEN` do not start new workflow runs.
+`npm publish --access public --provenance`. Publishing uses npm **trusted
+publishing** (GitHub Actions OIDC) in the `npm-release` environment, with no
+long-lived `NPM_TOKEN` secret. A concurrency group serialises releases. Pushes
+made with `GITHUB_TOKEN` do not start new workflow runs.
 
 Preview a release locally without touching files or tags:
 
@@ -83,22 +85,32 @@ node scripts/release.mjs --dry-run
 
 The release workflow needs these owner settings once:
 
-1. **`NPM_TOKEN` repository secret** (Settings -> Secrets and variables ->
-   Actions). Create an npm token with publish rights for
-   `@peterwwillis/pi-permission-modes`, allowed to bypass the account's 2FA in
-   CI (a granular or automation token), and save it as `NPM_TOKEN`. The
-   workflow passes it as `NODE_AUTH_TOKEN` for `registry.npmjs.org`.
-2. **Public repository.** `npm publish --provenance` requires a public GitHub
-   repository (and `id-token: write`, which the workflow sets).
-3. **Branch protection / ruleset on `main`.** Require pull requests and the
+1. **Package already on npm.** Trusted publishing is configured on the package
+   settings page, so the package must exist first. Bootstrap the first publish
+   once with `npm login` and `npm publish --access public` (or any bootstrap
+   token), then switch to trusted publishing.
+2. **Trusted publisher on npmjs.com.** Package -> Settings -> Trusted
+   publishing -> Add GitHub Actions:
+   - Organization/user: `peterwwillis`
+   - Repository: `pi-permission-modes`
+   - Workflow filename: `release.yml`
+   - Environment name: `npm-release`
+   - Allowed actions: enable direct **`npm publish`** (not only
+     `npm stage publish`).
+3. **GitHub environment `npm-release`** on the repository, matching the trusted
+   publisher's environment field. The workflow pauses for that environment's
+   reviewers before releasing; the job needs `contents: write` and
+   `id-token: write`.
+4. **Public repository.** `npm publish --provenance` requires a public GitHub
+   repository.
+5. **Branch protection / ruleset on `main`.** Require pull requests and the
    status checks `test` and `typecheck`, but allow GitHub Actions (the workflow
    token) to bypass or add it as a bypass actor so the release workflow can
    push `chore(release): X.Y.Z` and its tag directly to `main`. If tag rules
    protect `v*`, allow the workflow to create them too.
-4. Workflow permissions: the workflow requests `contents: write` and
-   `id-token: write`; make sure repository or organisation policy allows those
-   permissions. The workflow can also be started manually from the Actions tab
-   with `workflow_dispatch` (on `main`).
+6. Workflow permissions: make sure repository or organisation policy allows
+   `contents: write` and `id-token: write`. The workflow can also be started
+   manually from the Actions tab with `workflow_dispatch` (on `main`).
 
 ## Code layout
 
