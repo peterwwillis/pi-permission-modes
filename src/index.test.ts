@@ -474,6 +474,22 @@ test("background shells: expose is checked everywhere and relayed on Linux only 
   }
 });
 
+// Given a foreground bash call with an empty expose list, as models that always send expose: [] do, the command runs instead of being refused.
+test("background shells: an empty expose list on a foreground call is no expose at all", { skip }, async () => {
+  const h = await setup();
+  try {
+    await h.perm("yolo");
+    // An empty array exposes nothing and parseExpose([]) accepts it: the foreground call must pass.
+    const out = await runTool(h, "bash", { command: "echo hi", expose: [] });
+    assert.doesNotMatch(out, /expose applies to a background shell only/);
+    assert.match(out, /hi/);
+    // A value that is not an array is still refused: it is not an empty list, it has the wrong shape.
+    assert.match(await runTool(h, "bash", { command: "echo hi", expose: "8123" }), /expose applies to a background shell only/);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("default mode: reads free, writes prompt, protected paths hard-block", { skip }, async () => {
   const h = await setup();
   try {
