@@ -22,11 +22,11 @@
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { NetworkConfigSchema } from "@anthropic-ai/sandbox-runtime";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { docRef } from "./docs.ts";
 import type { PlanApprovalConfig } from "./plan-approval.ts";
+import { expandHome } from "./resolve.ts";
 import {
   CLASSIFIER_DEFAULTS,
   type ClassifierConfig,
@@ -253,14 +253,14 @@ export interface SandboxConfig {
 /**
  * A mode's `allowUnixSockets` as absolute, symlink-resolved paths (Seatbelt
  * matches the real path: /var/run is /private/var/run). `$SSH_AUTH_SOCK`
- * expands from pi's environment; an unset, relative or missing entry is
- * dropped.
+ * expands from pi's environment, `~` and `$HOME` as for every other sandbox
+ * path; an unset, relative or missing entry is dropped.
  */
 export function unixSocketPaths(raw: readonly string[] | undefined, env: NodeJS.ProcessEnv = process.env): string[] {
   const out: string[] = [];
   for (const r of raw ?? []) {
     let p = r === "$SSH_AUTH_SOCK" ? (env.SSH_AUTH_SOCK ?? "") : r;
-    if (p === "~" || p.startsWith("~/")) p = path.join(os.homedir(), p.slice(1));
+    p = expandHome(p);
     if (!path.isAbsolute(p)) continue;
     try {
       p = realpathSync(p);

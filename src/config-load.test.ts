@@ -311,6 +311,10 @@ test("profileToConfig output validates against the runtime's SandboxRuntimeConfi
   // The README's strict-home shape (denyRead "~" with allowRead carve-outs) validates as well.
   const strict = profileToConfig({ ...stock.modes.build.sandbox, denyRead: ["~"], allowRead: [".", "/tmp/pi", "~/.cache"] });
   assert.doesNotThrow(() => runtimeSchema!.parse({ network: strict.network, filesystem: strict.filesystem }));
+  // The socket list is forwarded under the runtime's own key: it must accept it.
+  const sockets = profileToConfig({ ...stock.modes.build.sandbox, allowUnixSockets: [process.execPath] });
+  assert.deepEqual(sockets.network.allowUnixSockets, [realpathSync(process.execPath)]);
+  assert.doesNotThrow(() => runtimeSchema!.parse({ network: sockets.network, filesystem: sockets.filesystem }));
 });
 
 test("project: allowRead can only be narrowed, and only where the global mode has carve-outs", () => {
@@ -418,6 +422,9 @@ test("unixSocketPaths/profileToConfig: $SSH_AUTH_SOCK and ~ expand, paths resolv
     assert.deepEqual(unixSocketPaths(["$SSH_AUTH_SOCK", sock, "rel.sock", path.join(dir, "missing.sock")], env), [path.join(real, "agent.sock")]);
     assert.deepEqual(unixSocketPaths(["$SSH_AUTH_SOCK"], {}), []);
     assert.deepEqual(unixSocketPaths(["~"], {}), [realpathSync(os.homedir())]);
+    // `$HOME` expands too: documented for every sandbox path (docs/sandbox.md).
+    assert.deepEqual(unixSocketPaths(["$HOME"], {}), unixSocketPaths(["~"], {}));
+    assert.deepEqual(unixSocketPaths(["$HOME/"], {}), [realpathSync(os.homedir())]);
     assert.deepEqual(unixSocketPaths(undefined), []);
     assert.deepEqual(profileToConfig({ enabled: true, writable: true, allowUnixSockets: [sock] }).network.allowUnixSockets, [path.join(real, "agent.sock")]);
     assert.ok(!("allowUnixSockets" in profileToConfig({ enabled: true, writable: true, allowUnixSockets: ["rel.sock"] }).network));

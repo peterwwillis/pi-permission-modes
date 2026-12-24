@@ -263,12 +263,12 @@ sandboxed command may connect to (forwarded as the runtime's
 
 The entry `$SSH_AUTH_SOCK` is the agent socket pi was started with (the
 launchd path changes with every login, so a literal path goes stale);
-`~` expands, and every entry is resolved to its real path (`/var/run` is
-`/private/var/run`). An entry that is relative, unset or missing is
-dropped. With the agent open and the host on the allowlist, git over SSH
-authenticates through the agent and reaches the host through the proxy;
-the `allowRead` carve-outs above let ssh read its host aliases and known
-hosts while the keys stay masked. Plain `ssh host cmd` still cannot
+`~` and `$HOME` expand, and every entry is resolved to its real path
+(`/var/run` is `/private/var/run`). An entry that is relative, unset or
+missing is dropped. With the agent open and the host on the allowlist,
+git over SSH authenticates through the agent and reaches the host through
+the proxy; the `allowRead` carve-outs above let ssh read its host aliases
+and known hosts while the keys stay masked. Plain `ssh host cmd` still cannot
 connect, since only git's ssh is routed through the proxy.
 
 The trade-off: any sandboxed command can then use every key loaded in
@@ -276,7 +276,7 @@ the agent, towards any host on the allowlist. Load only the keys you want
 reachable from the sandbox, or use HTTPS with a scoped token
 ([network.md, Git authentication](network.md#git-authentication)).
 Linux and Windows ignore the key. Global config only: a project may
-remove entries, never add one.
+remove entries, never add one. `/sandbox` lists the resolved sockets.
 
 ## Linux
 
