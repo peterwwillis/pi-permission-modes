@@ -46,6 +46,9 @@ export function redirectTargets(c: BashCommand): string[] {
   return (c.redirects ?? []).map((r) => r.target);
 }
 
+/** Cwd an inherited redirect target resolves from, when it is not the carrying command's cwd. */
+const INHERITED_REDIRECT_CWD = new WeakMap<BashRedirect, string | undefined>();
+
 /** One command extracted from a bash line. */
 export interface BashCommand {
   /** Command head, e.g. "git", "sudo", "cat". */
@@ -76,6 +79,14 @@ export interface BashCommand {
    * against as well (`cat .en\v` must hit `"*.env": "deny"` like `cat .env`).
    */
   pathTokens?: string[];
+  /**
+   * The directory the command runs in, when a literal `cd <dir> &&` before it
+   * decides it: relative to the project root, or absolute. Absent means the
+   * project root, which is also the fallback whenever a `cd` can't be
+   * followed (after `;` or `||`, a variable target): resolving from the root
+   * can only flag more paths as outside, never fewer.
+   */
+  cwd?: string;
 }
 
 /** Minimal structural view of a tree-sitter node (real SyntaxNode satisfies it). */
@@ -176,13 +187,31 @@ function collectWords(node: SyntaxNodeLike, out: string[] = []): string[] {
  */
 export function extractCommands(root: SyntaxNodeLike): BashCommand[] {
   const out: BashCommand[] = [];
-  const copyRedirects = (rs: readonly BashRedirect[]): BashRedirect[] => rs.map((r) => ({ ...r }));
+  const copyRedirects = (rs: readonly BashRedirect[]): BashRedirect[] =>
+    rs.map((r) => {
+      const copy = { ...r };
+      if (INHERITED_REDIRECT_CWD.has(r)) INHERITED_REDIRECT_CWD.set(copy, INHERITED_REDIRECT_CWD.get(r));
+      return copy;
+    });
+  const at = (cmd: BashCommand, cwd: string | undefined): BashCommand => (cwd === undefined ? cmd : { ...cmd, cwd });
   // `inherited`: output redirects on an enclosing compound/redirected statement
   // that apply to every command in its body (but not into a command substitution,
   // whose output is captured, and only to the last command of a pipeline).
-  const walk = (node: SyntaxNodeLike, nested: boolean, inherited: readonly BashRedirect[] = []) => {
+  // `cwd`: the directory a literal `cd <dir> &&` chain established (undefined = root).
+  const walk = (node: SyntaxNodeLike, nested: boolean, inherited: readonly BashRedirect[] = [], cwd?: string) => {
     const inNest = nested || NESTING.has(node.type);
     const carry = node.type === "command_substitution" || node.type === "process_substitution" ? [] : inherited;
+    if (node.type === "list") {
+      // `a && b`: b runs only when a succeeded, so a literal `cd` in a moves b.
+      // `a || b` and anything else: b's directory is unknown when a changes it.
+      const [left, op, right] = node.children ?? [];
+      if (left && op && right) {
+        walk(left, inNest, carry, cwd);
+        const after = cwdAfter(left, cwd);
+        walk(right, inNest, carry, op.type === "&&" ? after : after === cwd ? cwd : undefined);
+        return;
+      }
+    }
     if (node.type === "redirected_statement") {
       const kids = node.children ?? [];
       const cmdNode = kids.find((c) => c.type === "command");
@@ -197,17 +226,17 @@ export function extractCommands(root: SyntaxNodeLike): BashCommand[] {
           }
         }
         if (carry.length > 0) cmd.redirects = [...(cmd.redirects ?? []), ...copyRedirects(carry)];
-        out.push(cmd);
-        for (const c of cmdNode.children ?? []) walk(c, inNest, []); // substitutions inside the command
+        out.push(at(cmd, cwd));
+        for (const c of cmdNode.children ?? []) walk(c, inNest, [], cwd); // substitutions inside the command
         for (const c of kids) {
           if (c === cmdNode) continue;
           // Redirects are already folded into `cmd`; only look INSIDE their
           // words for substitutions (walking the redirect node itself would
           // emit a duplicate pseudo-command).
           if (c.type === "file_redirect" || c.type === "heredoc_redirect") {
-            for (const w of c.children ?? []) for (const g of w.children ?? []) walk(g, inNest, []);
+            for (const w of c.children ?? []) for (const g of w.children ?? []) walk(g, inNest, [], cwd);
           } else {
-            walk(c, inNest, carry);
+            walk(c, inNest, carry, cwd);
           }
         }
         return;
@@ -224,34 +253,140 @@ export function extractCommands(root: SyntaxNodeLike): BashCommand[] {
         if (probe.redirects) outs.push(...probe.redirects);
       }
       const combined = [...carry, ...outs];
+      // A redirect attached to a `&&`/`||` list belongs to its final command,
+      // not the earlier ones (the grammar wraps the whole list). The redirect
+      // is opened in that final command's directory, before it runs.
+      const listTailCwd = (lst: SyntaxNodeLike, baseCwd: string | undefined): string | undefined => {
+        const [left, op, right] = lst.children ?? [];
+        if (!left || !op || !right) return baseCwd;
+        const after = cwdAfter(left, baseCwd);
+        const nextCwd = op.type === "&&" ? after : after === baseCwd ? baseCwd : undefined;
+        return right.type === "list" ? listTailCwd(right, nextCwd) : nextCwd;
+      };
+      const walkListTail = (lst: SyntaxNodeLike, baseCwd: string | undefined) => {
+        const [left, op, right] = lst.children ?? [];
+        if (left && op && right) {
+          walk(left, inNest, carry, baseCwd);
+          const after = cwdAfter(left, baseCwd);
+          const nextCwd = op.type === "&&" ? after : after === baseCwd ? baseCwd : undefined;
+          if (right.type === "list") walkListTail(right, nextCwd);
+          else walk(right, inNest, combined, nextCwd);
+          return;
+        }
+        walk(lst, inNest, combined, baseCwd);
+      };
+      const body = kids.find((c) => c.type !== "file_redirect" && c.type !== "heredoc_redirect");
+      const redirectCwd = body?.type === "list" ? listTailCwd(body, cwd) : cwd;
+      for (const r of outs) INHERITED_REDIRECT_CWD.set(r, redirectCwd);
       for (const c of kids) {
-        if (c.type === "file_redirect" || c.type === "heredoc_redirect") walk(c, inNest, []);
-        else walk(c, inNest, combined);
+        if (c.type === "file_redirect" || c.type === "heredoc_redirect") walk(c, inNest, [], redirectCwd);
+        else if (c.type === "list") walkListTail(c, cwd);
+        else walk(c, inNest, combined, cwd);
       }
       return;
     }
     if (node.type === "pipeline") {
       const kids = node.children ?? [];
       const last = kids.reduce((acc, c, i) => (c.type === "|" || c.type === "|&" ? acc : i), -1);
-      for (const [i, c] of kids.entries()) walk(c, inNest, i === last ? carry : []);
+      for (const [i, c] of kids.entries()) walk(c, inNest, i === last ? carry : [], cwd);
       return;
     }
     if (node.type === "command") {
       const cmd = parseCommand(node, inNest);
       if (carry.length > 0) cmd.redirects = [...(cmd.redirects ?? []), ...copyRedirects(carry)];
-      out.push(cmd);
+      out.push(at(cmd, cwd));
     } else if (node.type === "file_redirect") {
       const pseudo: BashCommand = { name: "", args: [], isNested: true };
       recordRedirect(node, pseudo);
-      if (pseudo.args.length > 0 || pseudo.redirects?.length) out.push(pseudo);
+      if (pseudo.args.length > 0 || pseudo.redirects?.length) out.push(at(pseudo, cwd));
     } else if (node.type === "test_command") {
-      out.push({ name: "[[", args: collectWords(node), isNested: inNest });
+      out.push(at({ name: "[[", args: collectWords(node), isNested: inNest }, cwd));
     }
-    for (const c of node.children ?? []) walk(c, inNest, node.type === "command" ? [] : carry);
+    // Statements in sequence (`;`, newlines, if/while bodies): after one that
+    // contains a `cd`, the directory is unknown, so the rest fall back to the root.
+    let cur = cwd;
+    for (const c of node.children ?? []) {
+      walk(c, inNest, node.type === "command" ? [] : carry, cur);
+      if (cur !== undefined || containsCd(c)) cur = cwdAfter(c, cur) === cur ? cur : undefined;
+    }
   };
   walk(root, false);
   return out;
 }
+
+/** The literal text of a word-like node, or undefined when it expands anything (`$x`, globs, `~user`). */
+function literalWord(n: SyntaxNodeLike): string | undefined {
+  let t: string | undefined;
+  if (n.type === "word") t = n.text;
+  else if (n.type === "raw_string") t = n.text.slice(1, -1);
+  else if (n.type === "string") {
+    const kids = (n.children ?? []).filter((k) => k.type !== '"');
+    if (kids.length === 0) return "";
+    if (kids.length !== 1 || kids[0].type !== "string_content") return undefined;
+    t = kids[0].text;
+  }
+  if (t === undefined || /[$`*?[\]{}\\]/.test(t) || /^~[^/]/.test(t)) return undefined;
+  return t;
+}
+
+type DirChange = { kind: "cd"; args: SyntaxNodeLike[] } | { kind: "unknown" };
+
+/**
+ * Recognize a directory change run by the shell itself. A plain `cd` returns
+ * its argument nodes so `cwdAfter` can follow a literal target. `pushd`, `popd`,
+ * and `command`/`builtin` wrappers (which may or may not execute `cd`) are
+ * directory changes we can't follow. A path-qualified `./cd` is an external
+ * process and does not change the shell's directory.
+ */
+function dirChange(node: SyntaxNodeLike): DirChange | undefined {
+  if (node.type !== "command") return undefined;
+  const rawName = (node.children ?? []).find((c) => c.type === "command_name")?.text.trim() ?? "";
+  const name = normalizeBashToken(rawName);
+  const args = (node.children ?? []).filter((c) => ARG_TYPES.has(c.type));
+  if (name === "cd") return { kind: "cd", args };
+  if (name === "pushd" || name === "popd") return { kind: "unknown" };
+  if (name === "command" || name === "builtin") {
+    const wrapped = args.map((a) => normalizeBashToken(a.text.trim())).find((t) => t !== "" && t !== "--" && !t.startsWith("-"));
+    if (wrapped === "cd" || wrapped === "pushd" || wrapped === "popd") return { kind: "unknown" };
+  }
+  return undefined;
+}
+
+/** Whether `node` runs a `cd`/`pushd`/`popd` in the current shell (not inside a subshell or substitution). */
+function containsCd(node: SyntaxNodeLike): boolean {
+  if (NESTING.has(node.type)) return false;
+  if (node.type === "command") return dirChange(node) !== undefined;
+  return (node.children ?? []).some(containsCd);
+}
+
+/**
+ * The directory after `node` ran successfully, starting from `cwd` (undefined = the root):
+ * followed through a literal `cd <dir>` and `&&` chains; undefined when a `cd` can't be followed.
+ */
+function cwdAfter(node: SyntaxNodeLike, cwd: string | undefined): string | undefined {
+  if (node.type === "redirected_statement") {
+    const inner = (node.children ?? []).find((c) => c.type === "command");
+    return inner ? cwdAfter(inner, cwd) : containsCd(node) ? undefined : cwd;
+  }
+  if (node.type === "list") {
+    const [left, op, right] = node.children ?? [];
+    if (left && op?.type === "&&" && right) return cwdAfter(right, cwdAfter(left, cwd));
+    return containsCd(node) ? undefined : cwd;
+  }
+  if (node.type !== "command") return containsCd(node) ? undefined : cwd;
+  const change = dirChange(node);
+  if (!change) return cwd;
+  if (change.kind !== "cd") return undefined;
+  const words = change.args.map(literalWord);
+  if (words.some((w) => w === undefined)) return undefined;
+  const args = (words as string[]).filter((w, i, all) => !(/^-[LPe@]+$/.test(w) || (w === "--" && i === all.indexOf("--"))));
+  if (args.length !== 1 || args[0] === "-" || args[0] === "") return undefined;
+  const dest = args[0];
+  if (dest === "~" || dest.startsWith("~/")) return path.join(os.homedir(), dest.slice(1));
+  if (path.isAbsolute(dest)) return path.normalize(dest);
+  return path.normalize(path.join(cwd ?? ".", dest));
+}
+
 /**
  * Command heads that run their argument list as another command, so privilege
  * escalation can hide one level down (`env sudo …`, `nice -n 10 sudo …`,
@@ -444,17 +579,23 @@ const WIN_SHELL_RE = /^(powershell|pwsh|cmd)(\.exe)?$/i;
 const PS_ENCODED_RE = /^-(e|ec|enc|encodedcommand)$/i;
 
 /**
- * The tokens to path-check for a command: name and arguments (minus the
- * program text of sed, awk, perl and ruby, see `pathArgs`), and for
+ * The non-redirect tokens to path-check for a command: name and arguments
+ * (minus the program text of sed, awk, perl and ruby, see `pathArgs`), and for
  * `powershell|pwsh|cmd` also the words of their script arguments
  * (`-Command "Remove-Item $env:X\y"`, `/c "del %X%\y"`), which tree-sitter
- * sees as one string.
+ * sees as one string. Output redirect targets are judged separately so an
+ * inherited redirect resolves from the directory where it was opened.
  */
-function scriptTokens(c: BashCommand): string[] {
-  const toks = [c.name, ...pathArgs(c.name, c.args), ...redirectTargets(c)];
+function commandTokens(c: BashCommand): string[] {
+  const toks = [c.name, ...pathArgs(c.name, c.args)];
   if (!WIN_SHELL_RE.test(path.win32.basename(c.name))) return toks;
   for (const a of c.args) toks.push(...a.split(/[\s;|&(){}<>,=]+/).filter(Boolean));
   return toks;
+}
+
+/** The directory a command's redirect target resolves from. */
+function redirectBaseCwd(c: BashCommand, r: BashRedirect): string | undefined {
+  return INHERITED_REDIRECT_CWD.has(r) ? INHERITED_REDIRECT_CWD.get(r) : c.cwd;
 }
 
 /**
@@ -481,18 +622,24 @@ export function outsideReasonFromCommands(
     if (win && WIN_SHELL_RE.test(path.win32.basename(c.name)) && c.args.some((a) => PS_ENCODED_RE.test(a))) {
       return "encoded PowerShell command";
     }
-    for (const [i, raw] of scriptTokens(c).entries()) {
+    const check = (raw: string, cwd: string | undefined, bare: boolean): string | undefined => {
       const tok = normalizeBashToken(raw);
-      const w = winTokenEscape(raw, root, alsoInside, opts); // raw: normalizeBashToken would eat the backslashes
-      if (w) {
-        if (w.escapes) return `path outside project: ${raw}`;
-        continue;
-      }
+      const w = winTokenEscape(raw, root, alsoInside, opts, cwd); // raw: normalizeBashToken would eat the backslashes
+      if (w) return w.escapes ? `path outside project: ${raw}` : undefined;
       if (/^~[^/]/.test(tok)) return `path outside project: ${raw}`; // ~user: another user's home
       // Arguments may be bare symlink names; a bare command name is a PATH lookup, not a path.
-      const target = tokenTarget(tok, root, i > 0);
-      if (target === undefined || SAFE_OUTSIDE_RE.test(target)) continue;
+      const target = tokenTarget(tok, cwd === undefined ? root : path.resolve(root, cwd), bare);
+      if (target === undefined || SAFE_OUTSIDE_RE.test(target)) return undefined;
       if (bashPathEscapes(root, target, alsoInside)) return `path outside project: ${raw}`;
+      return undefined;
+    };
+    for (const [i, raw] of commandTokens(c).entries()) {
+      const reason = check(raw, c.cwd, i > 0);
+      if (reason) return reason;
+    }
+    for (const r of c.redirects ?? []) {
+      const reason = check(r.target, redirectBaseCwd(c, r), true);
+      if (reason) return reason;
     }
   }
   return undefined;
@@ -511,19 +658,21 @@ export function escapingPaths(
   opts: PathCheckOptions = {},
 ): string[] {
   const out = new Set<string>();
-  for (const c of commands) {
-    for (const [i, raw] of scriptTokens(c).entries()) {
-      const tok = normalizeBashToken(raw);
-      const w = winTokenEscape(raw, root, alsoInside, opts); // raw: normalizeBashToken would eat the backslashes
-      if (w) {
-        if (w.escapes) out.add(w.target);
-        continue;
-      }
-      if (/^~[^/]/.test(tok)) continue;
-      const target = tokenTarget(tok, root, i > 0);
-      if (target === undefined || SAFE_OUTSIDE_RE.test(target)) continue;
-      if (bashPathEscapes(root, target, alsoInside)) out.add(path.resolve(target));
+  const add = (raw: string, cwd: string | undefined, bare: boolean) => {
+    const tok = normalizeBashToken(raw);
+    const w = winTokenEscape(raw, root, alsoInside, opts, cwd); // raw: normalizeBashToken would eat the backslashes
+    if (w) {
+      if (w.escapes) out.add(w.target);
+      return;
     }
+    if (/^~[^/]/.test(tok)) return;
+    const target = tokenTarget(tok, cwd === undefined ? root : path.resolve(root, cwd), bare);
+    if (target === undefined || SAFE_OUTSIDE_RE.test(target)) return;
+    if (bashPathEscapes(root, target, alsoInside)) out.add(path.resolve(target));
+  };
+  for (const c of commands) {
+    for (const [i, raw] of commandTokens(c).entries()) add(raw, c.cwd, i > 0);
+    for (const r of c.redirects ?? []) add(r.target, redirectBaseCwd(c, r), true);
   }
   return [...out];
 }

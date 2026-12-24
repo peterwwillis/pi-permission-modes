@@ -518,3 +518,67 @@ test("analyzeBash (win32): a PowerShell-style command through the real grammar (
   const inProject = await analyzeBash("git -C .\\src status", WIN_ROOT, [], WIN);
   assert.equal(inProject.outsideReason, undefined);
 });
+
+test("analyzeBash (win32): a literal `cd <dir> &&` moves relative Windows paths (skips if WASM absent)", async () => {
+  const probe = await analyzeBash("true", WIN_ROOT, [], WIN);
+  if (probe.usedFallback) return;
+  const inside = await analyzeBash("cd sub && type ..\\README.md", WIN_ROOT, [], WIN);
+  assert.equal(inside.outsideReason, undefined);
+  const escape = await analyzeBash("cd sub && type ..\\..\\secret", WIN_ROOT, [], WIN);
+  assert.match(escape.outsideReason ?? "", /path outside project/);
+});
+
+test("analyzeBash: a literal `cd <dir> &&` moves the paths after it; anything it can't follow falls back to the root (skips if WASM absent)", async () => {
+  const root = "/home/u/games";
+  const probe = await analyzeBash("true", root);
+  if (probe.usedFallback) return; // WASM not available in this environment
+  const passes = [
+    "cd lore-isles && tail -20 ../plan/x.md",
+    "cd lore-isles 2>/dev/null && cat ../plan/x.md",
+    "cd /home/u/games/lore-isles && bash scripts/check.sh && tail ../plan/x.md",
+    "(cd lore-isles && cat ../plan/x.md)",
+    "cd -P lore-isles && cat ../plan/x.md",
+    // Relative output redirects resolve from the moved directory too.
+    "cd a && cat ../x > ../out",
+    "cd a && cat ../x >> ../out",
+    "cd a && cat ../x 2> ../err",
+    "cd a && cat ../x | tail ../y > ../out",
+    // An outer redirect opens in the moved directory before the inner cd runs.
+    "cd a && { cd .. && cat x; } > ../out",
+  ];
+  const flags = [
+    "cd lore-isles && cd .. && cat ../x", // back up, then out
+    "cd lore-isles; tail ../plan/x.md", // `;`: the cd may have failed
+    "cd lore-isles || tail ../plan/x.md", // `||`: runs only when the cd failed
+    "cd lore-isles && tail ../plan/x.md || cat ../x", // after `||` the directory is unknown
+    "cd $D && cat ../x", // a variable target
+    "(cd lore-isles && true) && cat ../x", // a subshell's cd stays inside it
+    "cd lore-isles && cat ../../secret",
+    "if true; then cd lore-isles; fi; cat ../x",
+    "pushd lore-isles && cat ../x", // a directory stack is not followed
+    // Wrapped or quoted cd: fall back to the root instead of keeping the old cwd.
+    "cd lore-isles && command cd .. && cat ../x",
+    "cd lore-isles && command -p cd .. && cat ../x",
+    "cd lore-isles && builtin cd .. && cat ../x",
+    "cd lore-isles && \\cd .. && cat ../x",
+    "cd lore-isles && 'cd' .. && cat ../x",
+    // A path-qualified cd is an external process and does not move the shell.
+    "cd a && ./cd b && cat ../../secret",
+    // Relative redirect targets that leave the project are still caught.
+    "cd a && cat ../x > ../../out",
+    "cd a && { cat ../x; } > ../../out",
+  ];
+  for (const c of passes) assert.equal((await analyzeBash(c, root)).outsideReason, undefined, c);
+  for (const c of flags) assert.match((await analyzeBash(c, root)).outsideReason ?? "", /path outside project/, c);
+  // The recorded directory travels with the command, relative to the root.
+  const a = await analyzeBash("cd a && cd b && ls", root);
+  assert.equal(a.commands.find((c) => c.name === "ls")?.cwd, "a/b");
+  // Quoted cd moves it too; a path-qualified ./cd does not.
+  const quoted = await analyzeBash("cd a && 'cd' b && ls", root);
+  assert.equal(quoted.commands.find((c) => c.name === "ls")?.cwd, "a/b");
+  const external = await analyzeBash("cd a && ./cd b && ls", root);
+  assert.equal(external.commands.find((c) => c.name === "ls")?.cwd, "a");
+  // Deny-and-block resolves the escape from the moved directory, not the root.
+  const escape = await analyzeBash("cd lore-isles && cat ../../secret", root);
+  assert.deepEqual(escapingPaths(escape.commands, root), ["/home/u/secret"]);
+});

@@ -31,13 +31,15 @@ export interface PathCheckOptions {
  * escapes the project and every `alsoInside` root. Undefined off win32 and
  * for tokens that are not Windows-shaped, which the POSIX rules then judge
  * (`/x`, `~/x`, `a/b`, `..`). A single-letter switch (`cmd /c`, `dir /s`,
- * `findstr /i`) is not a path.
+ * `findstr /i`) is not a path. `cwd`, when given, is the command's directory
+ * relative to `root` (a literal `cd <dir> &&` chain).
  */
 export function winTokenEscape(
   tok: string,
   root: string,
   alsoInside: readonly string[],
   opts: PathCheckOptions,
+  cwd?: string,
 ): { target: string; escapes: boolean } | undefined {
   if ((opts.platform ?? process.platform) !== "win32") return undefined;
   if (/^\/[a-zA-Z?]$/.test(tok)) return { target: tok, escapes: false };
@@ -46,7 +48,8 @@ export function winTokenEscape(
   // outside. Neither is a place worth a prompt, and a prompt would run the
   // command unsandboxed once approved.
   if (/^\/tmp(\/|$)/.test(tok.replace(/["'`]/g, ""))) return { target: tok, escapes: false };
-  const target = winPathCandidate(tok, { root, home: opts.home ?? os.homedir(), env: opts.env ?? process.env });
+  const base = cwd === undefined ? root : path.win32.resolve(root, cwd);
+  const target = winPathCandidate(tok, { root: base, home: opts.home ?? os.homedir(), env: opts.env ?? process.env });
   if (target === undefined) return undefined;
   const inside = [root, ...alsoInside].some((dir) => !isOutsideWin(dir, target));
   // Lexical check always; on a real Windows host also the canonical one, so
