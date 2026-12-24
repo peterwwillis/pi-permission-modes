@@ -1768,6 +1768,33 @@ test("global: prototype-named groups warn and are ignored without pollution", ()
   s.cleanup();
 });
 
+test("groups: prototype-chain names in extends warn as unknown instead of resolving", () => {
+  const s = sandbox({
+    global: {
+      modes: {
+        review: {
+          label: "Review",
+          color: "mdLink",
+          sandbox: { enabled: true, writable: true },
+          extends: ["toString", "hasOwnProperty"],
+        },
+      },
+    },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.ok(c.modes.review, "mode survives");
+  assert.ok(
+    s.errors.some((e) => /unknown group "toString"/.test(e)),
+    s.errors.join("; "),
+  );
+  assert.ok(
+    s.errors.some((e) => /unknown group "hasOwnProperty"/.test(e)),
+    s.errors.join("; "),
+  );
+  assert.equal(decide(c.modes.review, "read", "x.ts"), "ask");
+  s.cleanup();
+});
+
 test("groups: a mode left incomplete after expansion is dropped and references repaired", () => {
   const s = sandbox({
     global: { modes: { default: { extends: ["ghost"] } } },

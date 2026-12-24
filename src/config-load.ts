@@ -682,7 +682,9 @@ function expandGroup(
   onError: OnError,
   stack: string[],
 ): Partial<ModeDef> {
-  const g = groups[name];
+  // Own property only: a prototype-chain name like `toString` must warn as
+  // unknown instead of being treated as a group definition.
+  const g = Object.hasOwn(groups, name) ? groups[name] : undefined;
   if (!g) {
     onError(`permission-mode: unknown group "${name}" in extends (${stack.join(" -> ")}); ignoring`);
     return {};

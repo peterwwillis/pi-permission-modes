@@ -238,8 +238,6 @@ wholesale, and sandbox fields/lists replace wholesale rather than unioning
 or change `extends` (tighten-only); "allow forever"
 persistence still writes concrete values into `modes.<name>`.
 
-### Keeping your global config current
-
 ## Documentation
 
 | File | Covers |

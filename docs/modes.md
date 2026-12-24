@@ -58,7 +58,7 @@ safe values.
 
 ## Groups
 
-Shared fragments live once in the top-level `groups` map (same vocabulary as a mode, all optional); each mode composes them via `extends` (in order, later groups win, the mode's own fields win over all). Groups may themselves extend other groups. Unknown names and cycles warn and are ignored. Pattern maps concatenate along the chain so last-match-wins holds with the mode last. Project configs cannot define `groups` or change `extends`.
+Shared fragments live once in the top-level `groups` map (same vocabulary as a mode, all optional); each mode composes them via `extends` (in order, later groups win, the mode's own fields win over all). Groups may themselves extend other groups. Unknown names and cycles warn and are ignored. Pattern maps concatenate along the chain so last-match-wins holds with the mode last. Redefining a group in your global config replaces that whole named group, and every mode extending it picks up the redefinition. Project configs cannot define `groups` or change `extends`.
 
 ## Start mode
 
