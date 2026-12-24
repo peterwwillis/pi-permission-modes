@@ -1111,6 +1111,35 @@ test("/perm: a bare call cycles, an unknown argument prints usage without switch
   }
 });
 
+test("/perm usage lists every defined mode: the cycle in order first, then modes reachable only by name", { skip }, async () => {
+  const h = await setup({
+    globalConfig: {
+      cycleOrder: ["default", "review", "build"],
+      modes: {
+        review: { label: "Review", color: "mdLink", sandbox: { enabled: true, writable: false }, permission: { read: "allow", bash: "allow", write: "deny", edit: "deny" } },
+        audit: { label: "Audit", color: "muted", sandbox: { enabled: true, writable: false }, permission: {} },
+      },
+    },
+  });
+  try {
+    await h.perm("buidl");
+    // cycleOrder first (in its own order), then the modes left out of it
+    // (`audit`, plus the stock modes the config dropped from the cycle); each once.
+    assert.match(h.ctx.notices.at(-1) ?? "", /usage: \/perm \[default\|review\|build\|plan\|auto\|yolo\|audit\|init/);
+
+    // The off-cycle mode still switches by name, and alt+m keeps to the cycle.
+    await h.perm("audit");
+    assert.match(h.ctx.status, /^Audit /);
+    await h.perm("default");
+    for (const expected of [/^Review /, /^Build /, /^Default /]) {
+      await h.pi.shortcuts.get("alt+m")!(h.ctx);
+      assert.match(h.ctx.status, expected); // default -> review -> build -> default, never audit
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("alt+m cycles modes and persists the choice as a session entry", { skip }, async () => {
   const h = await setup();
   try {

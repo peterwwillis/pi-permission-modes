@@ -95,6 +95,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   path inside the temporary directory. Only the temporary directory itself
   and a folder above it are refused now, as the runtime does
   ([#38](https://github.com/wynainfo/pi-permission-modes/issues/38)).
+- The `/perm` usage line named only the `alt+m` cycle order, so a mode the
+  config leaves out of `cycleOrder` (still reachable with `/perm <name>` and
+  `--perm`) looked missing. It now lists every defined mode: the cycle first,
+  then the rest.
 
 ## [2.7.2]
 
