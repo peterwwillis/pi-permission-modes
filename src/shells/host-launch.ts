@@ -28,6 +28,40 @@ export function hostShellConfig(): HostShellConfig {
   return { shell: sh.shell, args: [...sh.args], commandTransport: (sh as { commandTransport?: string }).commandTransport };
 }
 
+/** The environment variable pi uses when the shell's transport is "env" (older pi builds know only the literal). */
+export function hostCommandEnvVar(): string {
+  return (piSdk as { SHELL_COMMAND_ENV_VAR?: string }).SHELL_COMMAND_ENV_VAR ?? "PI_BASH_COMMAND";
+}
+
+/** What the shell launch receives: its argv, its environment and whether the command goes to stdin. */
+export interface HostLaunchPlan {
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  stdin: boolean;
+}
+
+/**
+ * Put the command where the shell's transport reads it: the environment
+ * ("env"), stdin ("stdin", the legacy WSL launcher) or the last argv argument
+ * (argv, and older pi builds with no declared transport).
+ */
+export function planHostLaunch(
+  sh: HostShellConfig,
+  command: string,
+  baseEnv: NodeJS.ProcessEnv,
+  commandEnvVar: string = hostCommandEnvVar(),
+): HostLaunchPlan {
+  const env = { ...baseEnv };
+  const args = [...sh.args];
+  if (sh.commandTransport === "env") {
+    env[commandEnvVar] = command;
+    return { args, env, stdin: false };
+  }
+  if (sh.commandTransport === "stdin") return { args, env, stdin: true };
+  args.push(command);
+  return { args, env, stdin: false };
+}
+
 /** What a host shell needs to start. */
 export interface HostShellLaunchOptions {
   /** The command the shell runs. */
@@ -48,28 +82,28 @@ export interface HostShellLaunchOptions {
  * Cygwin runtime, which truncates long or multi-line commands, so pi
  * passes the command through the environment instead. Appending it to
  * argv there reaches a runner that expects the variable and exits 127.
+ * The legacy WSL launcher takes the command over stdin; appending it to argv
+ * there hits the quoting problems pi avoids.
  *
  * The output goes to pipes on Windows and to the log descriptor elsewhere
  * (see `backgroundStdio`): the MSYS2 runtime cannot write a descriptor that
  * Node inherited, and the log would stay empty.
  */
-export function launchHostShell(opts: HostShellLaunchOptions): ChildProcess {
-  const sh = hostShellConfig();
-  const env = { ...opts.env };
-  const args = [...sh.args];
-  if (sh.commandTransport === "env") {
-    // pi exports the variable's name in newer builds; older ones know only
-    // the literal, so fall back to it.
-    const commandEnvVar = (piSdk as { SHELL_COMMAND_ENV_VAR?: string }).SHELL_COMMAND_ENV_VAR ?? "PI_BASH_COMMAND";
-    env[commandEnvVar] = opts.command;
-  } else args.push(opts.command);
-  const child = spawn(sh.shell, args, {
+export function launchHostShell(opts: HostShellLaunchOptions, sh: HostShellConfig = hostShellConfig()): ChildProcess {
+  const plan = planHostLaunch(sh, opts.command, opts.env);
+  const child = spawn(sh.shell, plan.args, {
     cwd: opts.cwd,
-    env,
+    env: plan.env,
     detached: process.platform !== "win32",
     windowsHide: true,
-    stdio: backgroundStdio(opts.logFd),
+    stdio: backgroundStdio(opts.logFd, process.platform, plan.stdin),
   });
+  if (plan.stdin) {
+    // A shell that exits before reading closes the pipe: its exit code reports
+    // that, not an unhandled stream error in pi.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(opts.command);
+  }
   child.unref();
   return child;
 }

@@ -67,7 +67,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   such as `--- which node/npm ---`) was read as a flag with a glued path
   (`/npm`) and prompted as a path outside the project. Only a flag-shaped
   token (`-C/etc`, `-I/usr/include`) carries a glued path now.
-- **A foreground `bash` call with `"expose": []` no longer fails on Windows.**
+- **A foreground `bash` call with `"expose": []` no longer fails.**
   The foreground branch rejected every present `expose`, and an empty list is a
   present value. Models that send `"expose": []` on each bash call (observed
   with gpt-6-sol and gpt-6-terra) therefore lost every foreground command to
@@ -79,10 +79,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `getShellConfig()` reports `commandTransport: "env"` for Windows Git Bash
   (`args: ["-c", <runner>]`): the runner reads the command from
   `PI_BASH_COMMAND` and fails with `pi: the command was not passed` when argv
-  carries it. The launch now sets that variable when the transport is `env`
-  and appends the command otherwise; the variable name comes from pi's
-  exported `SHELL_COMMAND_ENV_VAR` where the installed version has it, with
-  the literal as fallback.
+  carries it. The launch now sets that variable when the transport is `env`,
+  sends the command on stdin when it is `stdin` (the legacy WSL launcher) and
+  appends it to argv otherwise; the variable name comes from pi's exported
+  `SHELL_COMMAND_ENV_VAR` where the installed version has it, with the literal
+  as fallback.
 - **A background shell on Windows writes its output to the log again.** Git
   Bash (the MSYS2 runtime) cannot write the log file descriptor that Node
   opened and handed over: the write fails with `Bad file descriptor`, the

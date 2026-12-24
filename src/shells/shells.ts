@@ -81,8 +81,9 @@ export type ShellLauncher = (opts: ShellLaunchArgs) => Promise<LaunchedShell>;
  *
  * Everywhere else the child writes the log file itself, as before.
  */
-export function backgroundStdio(logFd: number, platform: NodeJS.Platform = process.platform): StdioOptions {
-  return platform === "win32" ? ["ignore", "pipe", "pipe"] : ["ignore", logFd, logFd];
+export function backgroundStdio(logFd: number, platform: NodeJS.Platform = process.platform, stdin: boolean = false): StdioOptions {
+  const input = stdin ? "pipe" : "ignore";
+  return platform === "win32" ? [input, "pipe", "pipe"] : [input, logFd, logFd];
 }
 
 export interface ShellManagerOptions {

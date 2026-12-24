@@ -12,7 +12,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -60,14 +60,16 @@ function harness() {
   return { base, manager, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }
 
-// 给定日志描述符，选择后台 shell 的标准流时，Windows 用管道，其他平台保留原接线。
+// Given the log descriptor, Windows gets pipes for the shell's output and the other platforms keep the descriptor.
 test("backgroundStdio: Windows hands the child pipes, elsewhere the log descriptor", () => {
   assert.deepEqual(backgroundStdio(7, "win32"), ["ignore", "pipe", "pipe"]);
   assert.deepEqual(backgroundStdio(7, "linux"), ["ignore", 7, 7]);
   assert.deepEqual(backgroundStdio(7, "darwin"), ["ignore", 7, 7]);
+  assert.deepEqual(backgroundStdio(7, "win32", true), ["pipe", "pipe", "pipe"]);
+  assert.deepEqual(backgroundStdio(7, "linux", true), ["pipe", 7, 7]);
 });
 
-// 给定以管道启动的 shell，当两路标准流产生输出时，日志须包含完整的两路内容。
+// Given a shell started with pipes, output from both streams must reach the log.
 test("ShellManager: the output of a child with pipes is appended to the log", async () => {
   const h = harness();
   try {
@@ -81,14 +83,14 @@ test("ShellManager: the output of a child with pipes is appended to the log", as
     const rec = h.manager.get(r.id)!;
     assert.equal(rec.status, "exited");
     assert.equal(rec.exitCode, 0);
-    // 两个管道独立到达，不能要求 stdout 和 stderr 的相对顺序。
+    // The two pipes arrive independently, so do not require an order between stdout and stderr.
     assert.deepEqual(readFileSync(r.logFile, "utf8").trimEnd().split("\n").sort(), ["ERR", "OUT"]);
   } finally {
     h.cleanup();
   }
 });
 
-// 给定含无效 UTF-8 的管道输出，当 ShellManager 记录日志时，必须保留原始字节。
+// Given piped output with invalid UTF-8, ShellManager must keep the raw bytes in the log.
 test("ShellManager: the bytes of a piped output reach the log unchanged", async () => {
   const h = harness();
   try {
@@ -107,7 +109,73 @@ test("ShellManager: the bytes of a piped output reach the log unchanged", async 
   }
 });
 
-// 给定 Windows 主机启动器，当 Git Bash 完成后台命令时，日志须保留两路输出，退出码须为 0。
+// Give a fake shell config and get the child's output, from its pipes or the log descriptor.
+async function fakeHostShell(config: { args: string[]; commandTransport?: string }, command: string): Promise<string> {
+  const dir = mkdtempSync(path.join(tmpdir(), "perm-host-launch-"));
+  const logFile = path.join(dir, "out.log");
+  const logFd = openSync(logFile, "a");
+  try {
+    const child = hostLaunch!.launchHostShell(
+      { command, cwd: dir, logFd, env: { ...process.env } },
+      { shell: process.execPath, args: config.args, commandTransport: config.commandTransport },
+    );
+    let piped = "";
+    child.stdout?.on("data", (chunk: Buffer) => (piped += chunk.toString("utf8")));
+    child.stderr?.on("data", (chunk: Buffer) => (piped += chunk.toString("utf8")));
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("the fake host shell did not close")), 10_000);
+      child.once("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.once("close", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    return piped || (existsSync(logFile) ? readFileSync(logFile, "utf8") : "");
+  } finally {
+    closeSync(logFd);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The launcher puts the command in the env variable, on stdin or in argv as the transport asks.
+test("host launcher: env, stdin and argv transports reach the shell as pi sends them", { skip: skipSdk }, async () => {
+  assert.deepEqual(
+    hostLaunch!.planHostLaunch({ shell: "bash", args: ["-c", "runner"], commandTransport: "env" }, "echo env", { PATH: "x" }, "PI_TEST_COMMAND"),
+    { args: ["-c", "runner"], env: { PATH: "x", PI_TEST_COMMAND: "echo env" }, stdin: false },
+  );
+  assert.deepEqual(
+    hostLaunch!.planHostLaunch({ shell: "bash", args: ["-c"], commandTransport: "stdin" }, "echo stdin", { PATH: "x" }),
+    { args: ["-c"], env: { PATH: "x" }, stdin: true },
+  );
+  assert.deepEqual(
+    hostLaunch!.planHostLaunch({ shell: "bash", args: ["-c"] }, "echo argv", { PATH: "x" }),
+    { args: ["-c", "echo argv"], env: { PATH: "x" }, stdin: false },
+  );
+  const envVar = hostLaunch!.hostCommandEnvVar();
+  const fromEnv = await fakeHostShell(
+    { args: ["-e", "process.stdout.write(process.env[process.argv[1]] ?? 'missing')", envVar], commandTransport: "env" },
+    "echo from-env",
+  );
+  assert.equal(fromEnv, "echo from-env");
+  const fromStdin = await fakeHostShell(
+    {
+      args: ["-e", "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>process.stdout.write(s))"],
+      commandTransport: "stdin",
+    },
+    "echo from-stdin",
+  );
+  assert.equal(fromStdin, "echo from-stdin");
+  const fromArgv = await fakeHostShell(
+    { args: ["-e", "process.stdout.write(process.argv[1] ?? 'missing')"] },
+    "echo from-argv",
+  );
+  assert.equal(fromArgv, "echo from-argv");
+});
+
+// Given the Windows host launcher, a Git Bash background command keeps both outputs and its exit code in the log.
 test("Windows: a background shell through the host launcher writes its output to the log and keeps its exit code", { skip: skipSdk || skipWin || skipShell || skipTransport }, async () => {
   const h = harness();
   try {
