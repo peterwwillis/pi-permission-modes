@@ -153,6 +153,16 @@ you can rely on it appropriately. The reference for every setting is in
   the masked reads and the network allowlist still apply. Prefer running the
   program without its own sandbox (Chromium's `--no-sandbox`) inside the OS
   sandbox, and enable the switch for one mode only where that is not offered.
+- **Unix sockets widen the sandbox on purpose, on macOS only.**
+  `sandbox.allowUnixSockets` (global config only; a project may remove entries,
+  never add one) lets sandboxed commands connect to and bind the named socket
+  paths, which the macOS sandbox otherwise refuses. The usual entry is the
+  ssh-agent socket (`$SSH_AUTH_SOCK`), and every key loaded in the agent then
+  signs for any sandboxed command towards any host the allowlist permits. The
+  runtime matches a path and everything beneath it, so naming a directory or
+  `~` opens every socket under it. Name one socket path, load only the keys
+  the sandbox may reach, or keep git on HTTPS with a scoped token. Linux and
+  Windows ignore the key ([docs/sandbox.md, Unix sockets](docs/sandbox.md#unix-sockets)).
 - **Subagent forwarding is best-effort.** The active mode is exported as
   `PI_PERMISSION_MODE` and inherited by child `pi` processes (e.g. subagents),
   which adopt it on start. A spawner that overrides the child's environment breaks

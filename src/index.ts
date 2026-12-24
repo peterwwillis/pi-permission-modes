@@ -1302,6 +1302,11 @@ export default async function (pi: ExtensionAPI) {
           `Session blocks: ${blocked.list().map(displayPath).join(", ") || "(none)"}`,
           `Allow write: ${c.filesystem?.allowWrite?.join(", ") || "(none)"}`,
           ...(m.sandbox.insideRoots?.length ? [`Inside roots: ${m.sandbox.insideRoots.join(", ")} (bash escape heuristic only)`] : []),
+          ...(m.sandbox.allowUnixSockets?.length
+            ? [
+                `Unix sockets: ${c.network.allowUnixSockets?.join(", ") || "(none: every entry is unset, relative or missing)"}${process.platform === "darwin" ? "" : " (macOS only, no effect here)"}`,
+              ]
+            : []),
           `Deny write:  ${c.filesystem?.denyWrite?.join(", ") || "(none)"}`,
           ...(sandbox.extras?.allowWrite.length ? [`Git dirs (worktree/submodule): writable ${sandbox.extras.allowWrite.join(", ")}; hooks and config denied`] : []),
           ...(sandbox.dependencyWarnings.length > 0 ? ["", `Runtime warnings: ${sandbox.dependencyWarnings.join("; ")}`] : []),
