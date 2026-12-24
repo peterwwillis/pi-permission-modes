@@ -6,6 +6,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- README notes the fork starts from upstream `wynainfo/pi-permission-modes`
+  2.7.2 and that this fork's versions from 2.8.0 onward do not track upstream
+  releases.
+
 ## [2.8.0]
 
 ### Added

@@ -1,6 +1,6 @@
 # pi-permission-modes
 
-> Fork of [wynainfo/pi-permission-modes](https://github.com/wynainfo/pi-permission-modes), published as `@peterwwillis/pi-permission-modes`.
+> Fork of [wynainfo/pi-permission-modes](https://github.com/wynainfo/pi-permission-modes) at version 2.7.2, published as `@peterwwillis/pi-permission-modes`. Starting with version 2.8.0, this fork's release numbers diverge from upstream's.
 
 [![CI](https://github.com/peterwwillis/pi-permission-modes/actions/workflows/ci.yml/badge.svg)](https://github.com/peterwwillis/pi-permission-modes/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
