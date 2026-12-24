@@ -79,6 +79,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   longer path-checked, like the `sed`/`awk` program text; the file operands
   and `-f`/`--file`/`--exclude-from`/`--ignore-file` arguments still are
   (including combined short flags such as `-vf FILE`).
+- Windows: with the profile read grant, the sandbox never came up. The
+  session scratch directory under `%TEMP%\pi` was refused as a write root
+  ("a write root holds a protected store"), although the runtime grants a
+  path inside the temporary directory. Only the temporary directory itself
+  and a folder above it are refused now, as the runtime does
+  ([#38](https://github.com/wynainfo/pi-permission-modes/issues/38)).
 
 ## [2.7.2]
 
