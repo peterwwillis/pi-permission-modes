@@ -57,9 +57,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `cd lore-isles && tail ../plan/x.md` prompted as a path outside the
   project: relative paths were always resolved from the project root. A
-  literal `cd <dir>` on the left of `&&` now moves the paths after it.
-  Anything that can't be followed (`;`, `||`, a variable target, `pushd`, a
-  `cd` in an `if` body) falls back to the root, which can only flag more.
+  literal `cd <dir>` on the left of `&&` now moves the paths after it,
+  including relative output redirect targets (a redirect on a `&&`/`||`
+  list belongs to its final command and opens in that command's directory).
+  Anything that can't be followed (`;`, `||`, a variable target, `pushd`,
+  `command`/`builtin cd`, a `cd` in an `if` body) falls back to the root,
+  which can only flag more; a path-qualified `./cd` is an external process
+  and does not move the shell. Relative Windows paths follow the same
+  directory.
 
 - A bash argument that starts with a dash but is no flag (an echo label
   such as `--- which node/npm ---`) was read as a flag with a glued path
