@@ -317,6 +317,31 @@ test("processViolations: /dev and /proc monitor noise is dropped; grantable netw
   assert.deepEqual(processViolations(""), { block: "", grantableHosts: [] });
 });
 
+test("processViolations: GSSCred noise is dropped in every seatbelt spelling, other mach-lookup targets stay", () => {
+  // Both shapes seen in real macOS logs: with the process prefix and bare `deny(1)`.
+  const shapes = [
+    "deny(1) mach-lookup com.apple.GSSCred",
+    "deny(2) mach-lookup com.apple.GSSCred",
+    "python3.14(29443) deny(1) mach-lookup com.apple.GSSCred",
+    "postgres(4321) deny(1) mach-lookup com.apple.GSSCred extra detail",
+  ];
+  for (const line of shapes) {
+    assert.deepEqual(processViolations(`<sandbox_violations>\n${line}\n</sandbox_violations>`), { block: "", grantableHosts: [] }, line);
+  }
+  // Other mach-lookup denials are real and stay, with or without the process prefix.
+  const kept = ["deny(1) mach-lookup com.apple.trustd.agent", "node(7) deny(1) mach-lookup com.apple.system.opendirectoryd.libinfo"];
+  assert.equal(
+    processViolations(`<sandbox_violations>\n${kept.join("\n")}\n</sandbox_violations>`).block,
+    `<sandbox_violations>\n${kept.join("\n")}\n</sandbox_violations>`,
+  );
+  // A network denial carrying the same words is not noise and still yields its host hint.
+  const netWithWord = processViolations(
+    "<sandbox_violations>\ndeny network-outbound com.apple.GSSCred:443 (user denied)\n</sandbox_violations>",
+  );
+  assert.equal(netWithWord.block, "<sandbox_violations>\ndeny network-outbound com.apple.GSSCred:443 (user denied)\n</sandbox_violations>");
+  assert.deepEqual(netWithWord.grantableHosts, ["com.apple.GSSCred"]);
+});
+
 test("exec: the network hint names only this command's refused hosts, after its violation block", async () => {
   const rt = fakeRuntime({ violations: "deny network-outbound example.com:443 (user denied)" });
   const ops = createSandboxedBashOps(rt.manager);
