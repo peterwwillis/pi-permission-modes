@@ -146,6 +146,7 @@ test("decideBashCommand: output redirects keep their operator, so a whitelist ca
   assert.equal(decideBashCommand(m, "cat", ["a"], [], [], [{ op: ">>", target: "b" }]), "ask");
   assert.equal(decideBashCommand(m, "cat", ["a"], [], [], [{ op: "2>", target: "b" }]), "ask");
   assert.equal(decideBashCommand(m, "cat", ["a"], [], [], [{ op: "&>", target: "b" }]), "ask");
+  assert.equal(decideBashCommand(m, "cat", ["a"], [], [], [{ op: ">&", target: "b" }]), "ask");
   // fd duplication (`2>&1`) records no redirect: still the plain read.
   assert.equal(decideBashCommand(m, "cat", ["a"]), "allow");
   // The chain takes the most restrictive command.

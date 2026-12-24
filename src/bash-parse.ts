@@ -101,15 +101,12 @@ const ARG_TYPES = new Set([
 
 const stripQuotes = (s: string): string => s.replace(/^['"]+|['"]+$/g, "");
 
-/** The destination word of a `file_redirect` node (undefined for `2>&1`-style fd targets). */
-function redirectTarget(node: SyntaxNodeLike): string | undefined {
-  for (const c of node.children ?? []) {
-    if (ARG_TYPES.has(c.type)) return stripQuotes(c.text);
-  }
-  return undefined;
+/** The argument-like children of a `file_redirect` (the target, plus any words the grammar folded in after it). */
+function redirectArgs(node: SyntaxNodeLike): SyntaxNodeLike[] {
+  return (node.children ?? []).filter((c) => ARG_TYPES.has(c.type));
 }
 
-/** The operator text of a `file_redirect` node: everything but the target word (`2` + `>` → `2>`, `&>`, `<`). */
+/** The operator text of a `file_redirect` node: everything but the argument words (`2` + `>` → `2>`, `&>`, `<`). */
 function redirectOp(node: SyntaxNodeLike): string {
   return (node.children ?? [])
     .filter((c) => !ARG_TYPES.has(c.type))
@@ -117,14 +114,31 @@ function redirectOp(node: SyntaxNodeLike): string {
     .join("");
 }
 
-/** Record a `file_redirect`: output ops (`>`, `>>`, `2>`, `&>`, …) go to `redirects`, input (`<`) to `args`. */
+/** Record a `file_redirect`: output ops (`>`, `>>`, `2>`, `&>`, `>& file`) go to `redirects`, input (`<`) to `args`. */
 function recordRedirect(node: SyntaxNodeLike, cmd: BashCommand): void {
-  const t = redirectTarget(node);
-  if (t === undefined) return;
+  const fields = redirectArgs(node);
   const op = redirectOp(node);
-  if (op.endsWith("&")) return; // fd duplication (`2>&1`, `>&-`): the target is a descriptor, not a file
-  if (op.includes(">")) (cmd.redirects ??= []).push({ op, target: t });
-  else cmd.args.push(t);
+  const pushExtras = (words: SyntaxNodeLike[]) => {
+    for (const w of words) cmd.args.push(stripQuotes(w.text));
+  };
+  // `>&-` / `2>&-`: close a descriptor; the words after it are command args.
+  if (op.endsWith("&-")) {
+    pushExtras(fields);
+    return;
+  }
+  const targetNode = fields[0];
+  if (targetNode === undefined) return;
+  const t = stripQuotes(targetNode.text);
+  // `[n]>&word` duplicates a descriptor when word is a number or `-`; bare
+  // `>&word` with a file word is the both-stream output redirect (`>& file`).
+  const fdDup = op.endsWith("&") && (op !== ">&" || /^(?:\d+|-)$/.test(t));
+  if (!fdDup) {
+    if (op.includes(">")) (cmd.redirects ??= []).push({ op, target: t });
+    else cmd.args.push(t);
+  }
+  // tree-sitter folds words following a redirect (`cat > out arg`) into the
+  // file_redirect node; they are still arguments to the command.
+  pushExtras(fields.slice(1));
 }
 
 function parseCommand(node: SyntaxNodeLike, isNested: boolean): BashCommand {
@@ -162,8 +176,13 @@ function collectWords(node: SyntaxNodeLike, out: string[] = []): string[] {
  */
 export function extractCommands(root: SyntaxNodeLike): BashCommand[] {
   const out: BashCommand[] = [];
-  const walk = (node: SyntaxNodeLike, nested: boolean) => {
+  const copyRedirects = (rs: readonly BashRedirect[]): BashRedirect[] => rs.map((r) => ({ ...r }));
+  // `inherited`: output redirects on an enclosing compound/redirected statement
+  // that apply to every command in its body (but not into a command substitution,
+  // whose output is captured, and only to the last command of a pipeline).
+  const walk = (node: SyntaxNodeLike, nested: boolean, inherited: readonly BashRedirect[] = []) => {
     const inNest = nested || NESTING.has(node.type);
+    const carry = node.type === "command_substitution" || node.type === "process_substitution" ? [] : inherited;
     if (node.type === "redirected_statement") {
       const kids = node.children ?? [];
       const cmdNode = kids.find((c) => c.type === "command");
@@ -177,35 +196,62 @@ export function extractCommands(root: SyntaxNodeLike): BashCommand[] {
             if (body) cmd.heredoc = body.text;
           }
         }
+        if (carry.length > 0) cmd.redirects = [...(cmd.redirects ?? []), ...copyRedirects(carry)];
         out.push(cmd);
-        for (const c of cmdNode.children ?? []) walk(c, inNest); // substitutions inside the command
+        for (const c of cmdNode.children ?? []) walk(c, inNest, []); // substitutions inside the command
         for (const c of kids) {
           if (c === cmdNode) continue;
           // Redirects are already folded into `cmd`; only look INSIDE their
           // words for substitutions (walking the redirect node itself would
           // emit a duplicate pseudo-command).
           if (c.type === "file_redirect" || c.type === "heredoc_redirect") {
-            for (const w of c.children ?? []) for (const g of w.children ?? []) walk(g, inNest);
+            for (const w of c.children ?? []) for (const g of w.children ?? []) walk(g, inNest, []);
           } else {
-            walk(c, inNest);
+            walk(c, inNest, carry);
           }
         }
         return;
       }
+      // No direct command (pipeline, compound statement, subshell, …): its
+      // output redirects apply to the commands inside the body too, so
+      // `{ cat a; } > b` and `a | cat > b` match the same `cat*>*` rules as
+      // `cat a > b`.
+      const outs: BashRedirect[] = [];
+      for (const c of kids) {
+        if (c.type !== "file_redirect") continue;
+        const probe: BashCommand = { name: "", args: [], isNested: true };
+        recordRedirect(c, probe);
+        if (probe.redirects) outs.push(...probe.redirects);
+      }
+      const combined = [...carry, ...outs];
+      for (const c of kids) {
+        if (c.type === "file_redirect" || c.type === "heredoc_redirect") walk(c, inNest, []);
+        else walk(c, inNest, combined);
+      }
+      return;
     }
-    if (node.type === "command") out.push(parseCommand(node, inNest));
-    else if (node.type === "file_redirect") {
-      const t = redirectTarget(node);
-      if (t !== undefined) out.push({ name: "", args: [t], isNested: true });
+    if (node.type === "pipeline") {
+      const kids = node.children ?? [];
+      const last = kids.reduce((acc, c, i) => (c.type === "|" || c.type === "|&" ? acc : i), -1);
+      for (const [i, c] of kids.entries()) walk(c, inNest, i === last ? carry : []);
+      return;
+    }
+    if (node.type === "command") {
+      const cmd = parseCommand(node, inNest);
+      if (carry.length > 0) cmd.redirects = [...(cmd.redirects ?? []), ...copyRedirects(carry)];
+      out.push(cmd);
+    } else if (node.type === "file_redirect") {
+      const pseudo: BashCommand = { name: "", args: [], isNested: true };
+      recordRedirect(node, pseudo);
+      if (pseudo.args.length > 0 || pseudo.redirects?.length) out.push(pseudo);
     } else if (node.type === "test_command") {
       out.push({ name: "[[", args: collectWords(node), isNested: inNest });
     }
-    for (const c of node.children ?? []) walk(c, inNest);
+    for (const c of node.children ?? []) walk(c, inNest, node.type === "command" ? [] : carry);
   };
   walk(root, false);
   return out;
 }
-
 /**
  * Command heads that run their argument list as another command, so privilege
  * escalation can hide one level down (`env sudo …`, `nice -n 10 sudo …`,

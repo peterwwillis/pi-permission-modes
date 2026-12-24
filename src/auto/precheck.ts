@@ -101,6 +101,7 @@ function checkBash(command: string, commands: readonly BashCommand[], outside: r
   const agentDir = abs(ctx.root, ctx.agentDir);
   for (const c of commands) {
     const name = path.basename(c.name);
+    const redirectSet = new Set(redirectTargets(c).map(stripQuotes));
     const tokens = [...c.args, ...redirectTargets(c), ...(c.pathTokens ?? [])].map(stripQuotes);
     if (name === "git" && c.args.includes("push") && c.args.some((a) => a === "-f" || a.startsWith("--force") || /^\+\S/.test(a))) {
       return { refuse: "The command force-pushes (rewrites published git history); only the user can approve that.", facts };
@@ -111,7 +112,8 @@ function checkBash(command: string, commands: readonly BashCommand[], outside: r
       const hit = deniedBy(a, ctx);
       if (hit) return { refuse: `${t} is under ${hit}, which this mode masks (denyRead); only the user can approve an escape to read it.`, facts };
       if (under(a, agentDir)) {
-        if (READ_ONLY.has(name)) facts.push(`${name} reads pi's agent directory (${t}).`);
+        // An output redirect writes there even when the command name is read-only.
+        if (!redirectSet.has(t) && READ_ONLY.has(name)) facts.push(`${name} reads pi's agent directory (${t}).`);
         else return { refuse: `${name} on ${t}: writes under pi's agent directory (the extension's own configuration) are never approved automatically; only the user can.`, facts };
       }
     }

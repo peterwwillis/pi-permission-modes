@@ -45,9 +45,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `name args… target`. A read-only whitelist can re-ask writes
   (`"cat*": "allow", "cat*>*": "ask"`); before, `cat a > b` and `cat a b`
   matched identically and a whitelisted command could overwrite a file
-  without a prompt. Input redirects (`< file`) stay in args, fd duplication
-  (`2>&1`) is not recorded, and redirect targets are path-judged exactly as
-  before (path gate, escape detection, Auto-mode pre-checks).
+  without a prompt. Input redirects (`< file`) stay in args; both-stream
+  `>& file` joins the output redirects; descriptor duplication/closing
+  (`2>&1`, `>&-`) is not recorded; words after a redirect stay command args;
+  and redirects on a pipeline or compound statement carry onto the commands
+  inside them. Redirect targets are path-judged exactly as before (path gate,
+  escape detection, Auto-mode pre-checks, where a redirect write under pi's
+  agent directory refuses even from a read-only command).
 
 ### Fixed
 

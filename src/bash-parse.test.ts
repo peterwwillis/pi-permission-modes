@@ -264,6 +264,27 @@ test("extractCommands: every output redirect operator is recorded; fd duplicatio
   ]);
 });
 
+test("extractCommands: both-stream `>& file` is a write, fd close is not, and words after a redirect stay args", () => {
+  const redirect = (op: string, target: string) => node("file_redirect", `${op} ${target}`, [node(op, op), word(target)]);
+  const tree = program(
+    node("redirected_statement", "", [cmd("cat", "a"), redirect(">&", "out")]),
+    node("redirected_statement", "", [cmd("cat", "a"), node("file_redirect", "2>&1", [node("file_descriptor", "2"), node(">&", ">&"), word("1")])]),
+    node("redirected_statement", "", [cmd("cat", "a"), node("file_redirect", ">&-", [node(">&-", ">&-")])]),
+    node("redirected_statement", "", [
+      cmd("cat"),
+      node("file_redirect", "> b /etc/passwd", [node(">", ">"), word("b"), word("/etc/passwd")]),
+    ]),
+  );
+  const cmds = extractCommands(tree);
+  assert.deepEqual(cmds[0].redirects, [{ op: ">&", target: "out" }]);
+  assert.equal(cmds[1].redirects, undefined);
+  assert.deepEqual(cmds[1].args, ["a"]);
+  assert.deepEqual(cmds[2].args, ["a"]);
+  assert.equal(cmds[2].redirects, undefined);
+  assert.deepEqual(cmds[3].args, ["/etc/passwd"]);
+  assert.deepEqual(cmds[3].redirects, [{ op: ">", target: "b" }]);
+});
+
 test("policyAliases: redirect operators ride along on every alias spelling", () => {
   const c: BashCommand = { name: "time", args: ["cat", "a"], isNested: false, redirects: [{ op: ">", target: "b" }] };
   const aliases = policyAliases(c);
@@ -363,6 +384,28 @@ test("analyzeBash: real grammar sees redirects, heredoc scripts, eval, and find 
   const input = await analyzeBash("cat < in.txt", root);
   assert.deepEqual(input.commands[0].args, ["in.txt"]);
   assert.equal(input.commands[0].redirects, undefined);
+});
+
+test("analyzeBash: real grammar records `>&`, keeps folded args, and puts redirects on pipeline/compound commands", async () => {
+  const root = "/home/u/projX";
+  const both = await analyzeBash("cat a >& out", root);
+  if (both.usedFallback) return;
+  assert.deepEqual(both.commands[0].redirects, [{ op: ">&", target: "out" }]);
+  assert.equal(both.commands[0].args[0], "a");
+  const dup = await analyzeBash("cat a >&1", root);
+  assert.equal(dup.commands[0].redirects, undefined);
+  const closed = await analyzeBash("cat a >&- b", root);
+  assert.deepEqual(closed.commands[0].args, ["a", "b"]);
+  assert.equal(closed.commands[0].redirects, undefined);
+  const folded = await analyzeBash("cat > out /etc/passwd", root);
+  assert.deepEqual(folded.commands[0].args, ["/etc/passwd"]);
+  assert.deepEqual(folded.commands[0].redirects, [{ op: ">", target: "out" }]);
+  assert.match(folded.outsideReason ?? "", /\/etc\/passwd/);
+  const pipe = await analyzeBash("echo a | cat > out", root);
+  assert.ok(pipe.commands.some((c) => c.name === "cat" && c.redirects?.some((r) => r.op === ">" && r.target === "out")));
+  const compound = await analyzeBash("{ cat a; } > /etc/evil", root);
+  assert.ok(compound.commands.some((c) => c.name === "cat" && c.redirects?.some((r) => r.target === "/etc/evil")));
+  assert.match(compound.outsideReason ?? "", /\/etc\/evil/);
 });
 
 test("escapingPaths / escapeTargetFromReason: every out-of-project path a chain reaches, resolved", () => {

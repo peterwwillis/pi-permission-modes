@@ -57,6 +57,16 @@ test("bash: pi's agent directory is a fact for a read-only command and a refusal
   assert.match(write.refuse ?? "", /writes under pi's agent directory/);
 });
 
+test("bash: an output redirect writes under the agent directory even from a read-only command", () => {
+  const target = "~/.pi/agent/permission-mode/permission-mode.json";
+  const redirected: BashCommand = { name: "cat", args: ["a"], isNested: false, redirects: [{ op: ">", target }] };
+  const r = precheck({ kind: "bash", command: `cat a > ${target}`, outside: [], why: "p" }, [redirected], ctx);
+  assert.match(r.refuse ?? "", /writes under pi's agent directory/);
+  const read = precheck({ kind: "bash", command: "cat ~/.pi/agent/models.json", outside: [], why: "p" }, [cmd("cat", "~/.pi/agent/models.json")], { ...ctx, realpath: () => undefined });
+  assert.equal(read.refuse, undefined);
+  assert.match(read.facts.join(" "), /reads pi's agent directory/);
+});
+
 test("bash: unresolvable paths and unseen code are facts, not refusals", () => {
   const dangling = precheck({ kind: "bash", command: "cat /nowhere/x", outside: ["/nowhere/x"], why: "p" }, [cmd("cat", "/nowhere/x")], ctx);
   assert.equal(dangling.refuse, undefined);
