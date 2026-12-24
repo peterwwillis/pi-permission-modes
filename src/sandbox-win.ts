@@ -374,8 +374,8 @@ export function profileGrantText(): string {
     "Yes makes your user profile readable to sandboxed commands, so per-user tools (nvm, pyenv, cargo, go, .NET, VS Code) and feed sign-ins " +
     "(.npmrc, pip, NuGet, Maven, Gradle, .gitconfig) work like outside the sandbox. Credential stores stay unreadable: .ssh, .gnupg, .aws, .azure, .kube, .docker, " +
     ".config\\gh, browser profiles, Windows credential vaults and the local Temp folder.\n\n" +
-    "The grant applies to every sandboxed session on this machine, by any project, until /sandbox uninstall. It takes minutes once (one line of progress per folder).\n\n" +
-    "No keeps the current behaviour: commands read the project and the known tool roots only. Answer No on a shared machine."
+    "The grant applies to every sandboxed session on this machine, by any project, until /sandbox uninstall or /sandbox install answered No. It takes minutes once (one line of progress per folder).\n\n" +
+    "No keeps the current behaviour: commands read the project and the known tool roots only. A grant an earlier install recorded is then removed, which also takes minutes and fails while another pi session runs a sandboxed command. Answer No on a shared machine."
   );
 }
 

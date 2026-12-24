@@ -47,6 +47,8 @@ function fakeWindowsRuntime(
     failInitCodes?: { code: string; message: string }[];
     /** forgetWindowsProfileReadAsync rejects with this message. */
     failForget?: string;
+    /** getWindowsProfileReadStatusAsync rejects with this message (checked per call). */
+    failStatus?: string;
   } = {},
 ) {
   const calls: string[] = [];
@@ -109,6 +111,7 @@ function fakeWindowsRuntime(
     },
     getWindowsProfileReadStatusAsync: async () => {
       calls.push("profile-status");
+      if (opts.failStatus) throw new Error(opts.failStatus);
       return grant;
     },
     windowsProfileReadEnv: (status: { env: Record<string, string> }, env: Record<string, string | undefined>) =>
@@ -415,6 +418,16 @@ test("controller (win32): an install answered No removes a grant an earlier inst
   await baseInit(c3, busy, notes);
   const busyLine = await c3.windowsSetup("install", { allowLoopback: false, profileGrant: false });
   assert.match(busyLine, /your profile still readable: the grant from an earlier install could not be removed \(kept_grants_in_use: pi \(pid 4242\) holds a grant\)\. Close the other pi sessions and run \/sandbox install again, or \/sandbox uninstall\.$/);
+  assert.equal(c3.windowsStatus()?.profileRead, "granted", "the refused grant stays in place and is reported as readable");
+  // The grant's own record cannot be read: the line does not claim the profile is readable.
+  const brokenOpts = { argv: passingProbe, profile: { state: "current" as const, exclusions: ["C:\\Users\\me\\.ssh"], ungrantedOnly: [] }, failStatus: undefined as string | undefined };
+  const broken = fakeWindowsRuntime(brokenOpts);
+  const c4 = new SandboxController();
+  await baseInit(c4, broken, notes);
+  brokenOpts.failStatus = "profile operation in progress";
+  const brokenLine = await c4.windowsSetup("install", { allowLoopback: false, profileGrant: false });
+  assert.match(brokenLine, /your profile possibly still readable: the grant from an earlier install could not be checked \(profile operation in progress\)\. Close the other pi sessions and run \/sandbox install again, or \/sandbox uninstall\.$/);
+  assert.equal(broken.calls.includes("profile-forget"), false, "nothing is removed when the grant's record cannot be read");
 });
 
 const passingProbe = (script: string) => (script.includes("PI-SRT-PROBE") ? ["bash", "-c", "echo PI-SRT-PROBE DONE"] : ["bash", "-c", script]);

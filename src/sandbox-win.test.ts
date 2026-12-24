@@ -15,6 +15,7 @@ import {
   probeTargets,
   profileExclusionRelation,
   profileExclusions,
+  profileGrantText,
   readGitIdentity,
   sandboxAceIn,
   stagedSrtWinPath,
@@ -266,6 +267,13 @@ test("profileExclusions: the global modes' denies inside the profile, absolute a
     "C:\\Users\\me\\.gitconfig",
   ]);
   assert.deepEqual(profileExclusions(modes, {}), [], "no profile, nothing to record");
+});
+
+test("profileGrantText: an install answered No removes an earlier grant, which takes minutes and can be refused", () => {
+  const text = profileGrantText();
+  assert.match(text, /until \/sandbox uninstall or \/sandbox install answered No/);
+  assert.match(text, /A grant an earlier install recorded is then removed, which also takes minutes/);
+  assert.match(text, /fails while another pi session runs a sandboxed command/);
 });
 
 test("windowsReadGrants: the tool roots that exist, expanded from the environment, deduplicated", () => {

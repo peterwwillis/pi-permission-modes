@@ -348,9 +348,11 @@ release of the runtime can need the install again: the footer says so and
 the sandboxed modes prompt until it ran (in place, one UAC prompt). An
 install made with other options asks before it is replaced.
 `/sandbox uninstall` removes all of it, the profile read grant and the
-write grants kept between sessions included. Until installed, the
-sandboxed modes prompt before every bash command, as when the sandbox is
-unavailable anywhere
+write grants kept between sessions included; an install answered No also
+removes a profile read grant an earlier install recorded (minutes, and
+refused while another pi session runs a sandboxed command). Until
+installed, the sandboxed modes prompt before every bash command, as when
+the sandbox is unavailable anywhere
 ([troubleshooting.md, Windows sandbox install](troubleshooting.md#windows-sandbox-install)).
 
 **Self-check.** The backend only adds entries for its account, so it is as

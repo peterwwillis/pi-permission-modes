@@ -1573,14 +1573,17 @@ export class SandboxController {
       // Answered No: skipProfileGrant only leaves the grant unapplied by this
       // run; one recorded by an earlier install stays until it is forgotten.
       const removed = c.profileGrant ? undefined : await this.forgetProfileGrant(rt, srtWin, c.onStage);
-      outcome =
-        ` Loopback ${c.allowLoopback ? "open" : "closed"}; your profile ${
-          grant?.applied
-            ? "readable to sandboxed commands (minus credential stores)"
-            : removed?.error
-              ? `still readable: the grant from an earlier install could not be removed (${removed.error}). Close the other pi sessions and run /sandbox install again, or /sandbox uninstall`
-              : `not readable (${removed?.forgotten ? "the grant from an earlier install was removed" : (grant?.reason ?? (c.profileGrant ? "no grant reported" : "skipped"))})`
-        }.`;
+      let profile: string;
+      if (grant?.applied) {
+        profile = "readable to sandboxed commands (minus credential stores)";
+      } else if (removed?.error) {
+        profile = removed.unchecked
+          ? `possibly still readable: the grant from an earlier install could not be checked (${removed.error}). Close the other pi sessions and run /sandbox install again, or /sandbox uninstall`
+          : `still readable: the grant from an earlier install could not be removed (${removed.error}). Close the other pi sessions and run /sandbox install again, or /sandbox uninstall`;
+      } else {
+        profile = `not readable (${removed?.forgotten ? "the grant from an earlier install was removed" : (grant?.reason ?? (c.profileGrant ? "no grant reported" : "skipped"))})`;
+      }
+      outcome = ` Loopback ${c.allowLoopback ? "open" : "closed"}; your profile ${profile}.`;
     } else {
       await this.reset(); // drop this session's permission entries before the account goes away
       const r = rt.uninstallWindowsSandbox({ srtWin });
@@ -1601,16 +1604,24 @@ export class SandboxController {
    * install answered No. Nothing to do when none is recorded. The runtime
    * refuses while a sandboxed command of another session runs
    * (`kept_grants_in_use`); that comes back as `error`, for the status line.
+   * A failed status read comes back as `unchecked`: the grant may or may not
+   * be there.
    */
   private async forgetProfileGrant(
     rt: SandboxRuntime,
     srtWin: ReturnType<SandboxRuntime["resolveSrtWin"]>,
     onStage?: (s: string) => void,
-  ): Promise<{ forgotten: boolean; error?: string }> {
+  ): Promise<{ forgotten: boolean; error?: string; unchecked?: boolean }> {
+    let status: WindowsProfileGrant;
     try {
-      const status = await rt.getWindowsProfileReadStatusAsync({ srtWin });
-      if (status.state === "none") return { forgotten: false };
-      onStage?.("removing the profile read grant of an earlier install, minutes");
+      status = await rt.getWindowsProfileReadStatusAsync({ srtWin });
+    } catch (err) {
+      // Unknown, not known readable: say so, rather than claim a grant survived.
+      return { forgotten: false, error: errMsg(err), unchecked: true };
+    }
+    if (status.state === "none") return { forgotten: false };
+    onStage?.("removing the profile read grant of an earlier install, minutes");
+    try {
       await rt.forgetWindowsProfileReadAsync({ srtWin });
       return { forgotten: true };
     } catch (err) {

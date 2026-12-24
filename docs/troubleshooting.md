@@ -216,7 +216,8 @@ a mode switch into a minute. `/sandbox` lists such denies under
 `Profile denies not recorded with the grant`, and the session says so
 once; after a change to the global config's deny lists run `/sandbox
 install` again (one UAC prompt, then a refresh of the grant). A recorded
-exclusion stays until `/sandbox uninstall`.
+exclusion stays until `/sandbox uninstall` (or `/sandbox install` answered
+No, which removes the grant).
 
 `/sandbox` shows the state as `Profile reads: granted at install` or
 `absent`, with the variables the grant adds (`NPM_CONFIG_USERCONFIG`,
