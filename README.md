@@ -23,7 +23,8 @@ documentation that explains it. **Linux** (including WSL2), **macOS** and
 The complete reference lives in [`docs/`](docs/index.md) and ships with the
 extension, so the agent can read it too. [SECURITY.md](SECURITY.md) has the
 threat model, [CHANGELOG.md](CHANGELOG.md) the releases, and
-[CONTRIBUTING.md](CONTRIBUTING.md) how to hack on it.
+[CONTRIBUTING.md](CONTRIBUTING.md) how to hack on it and how CI and automated
+releases work.
 
 ## Quick start
 

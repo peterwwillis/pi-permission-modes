@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    # main is tested by release.yml, which calls this workflow as its gate.
+    branches: [dev]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   test:

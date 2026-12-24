@@ -45,6 +45,61 @@ The pure-module tests run without any install. The dispatcher harness
 registry via `npm install`; without it the harness self-skips. CI runs both on
 Node 22, and **typecheck is blocking**.
 
+## CI and releases
+
+`.github/workflows/ci.yml` runs two jobs on every pull request and on pushes to
+`dev`: `test` (`npm test`) and `typecheck` (`npm run typecheck`). Require both
+in branch protection or a ruleset for `main` (and `dev`).
+
+Pushing to `main` (usually a merge from `dev`) triggers
+`.github/workflows/release.yml`. It first calls `ci.yml` as a reusable
+workflow, so the same `test` and `typecheck` gate must pass, then runs
+`scripts/release.mjs --apply`:
+
+- **Version policy.** The latest `vX.Y.Z` tag is the baseline. If `package.json`
+is already newer than that tag, its version is used as-is. Otherwise the
+`## [Unreleased]` section decides: `BREAKING CHANGE` (or `BREAKING-CHANGE`)
+means a major bump, any `### Added` entry means a minor bump, and changes only
+under `Changed`, `Fixed`, `Security` (or other sections) mean a patch bump. An
+empty `Unreleased` section skips the release, as does a `HEAD` commit that is
+already `chore(release): ...`, an existing tag for the planned version, or a
+`package.json` older than the latest tag.
+- **Release steps.** The script rewrites `package.json`, both root version
+fields in `package-lock.json`, and `CHANGELOG.md` (moving `Unreleased` entries
+under `## [X.Y.Z]` and leaving an empty `## [Unreleased]`). It commits
+`chore(release): X.Y.Z` as `github-actions[bot]` and tags `vX.Y.Z`; the workflow
+then pushes the commit and tag to `main`, creates the GitHub Release with those
+notes, and publishes `@peterwwillis/pi-permission-modes` to npm with
+`npm publish --access public --provenance`. A concurrency group serialises
+releases. Pushes made with `GITHUB_TOKEN` do not start new workflow runs.
+
+Preview a release locally without touching files or tags:
+
+```bash
+node scripts/release.mjs --dry-run
+```
+
+### Required repository setup
+
+The release workflow needs these owner settings once:
+
+1. **`NPM_TOKEN` repository secret** (Settings -> Secrets and variables ->
+   Actions). Create an npm token with publish rights for
+   `@peterwwillis/pi-permission-modes`, allowed to bypass the account's 2FA in
+   CI (a granular or automation token), and save it as `NPM_TOKEN`. The
+   workflow passes it as `NODE_AUTH_TOKEN` for `registry.npmjs.org`.
+2. **Public repository.** `npm publish --provenance` requires a public GitHub
+   repository (and `id-token: write`, which the workflow sets).
+3. **Branch protection / ruleset on `main`.** Require pull requests and the
+   status checks `test` and `typecheck`, but allow GitHub Actions (the workflow
+   token) to bypass or add it as a bypass actor so the release workflow can
+   push `chore(release): X.Y.Z` and its tag directly to `main`. If tag rules
+   protect `v*`, allow the workflow to create them too.
+4. Workflow permissions: the workflow requests `contents: write` and
+   `id-token: write`; make sure repository or organisation policy allows those
+   permissions. The workflow can also be started manually from the Actions tab
+   with `workflow_dispatch` (on `main`).
+
 ## Code layout
 
 The module table, the decision flow, the invariants, and how to add a config

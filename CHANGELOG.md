@@ -7,6 +7,15 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Automated CI and releases.** Pull requests and `dev` pushes run `test` and
+  `typecheck` in GitHub Actions; merges to `main` pass the same gate and then
+  cut the next release automatically from `CHANGELOG.md` (a
+  `BREAKING CHANGE` marker -> major, `### Added` -> minor, otherwise patch).
+  The workflow updates
+  `package.json`/`package-lock.json` and the changelog, commits and tags
+  `vX.Y.Z`, publishes a GitHub Release, and publishes the npm package with
+  provenance. `CONTRIBUTING.md` documents the required `NPM_TOKEN` secret and
+  branch-protection bypass.
 - **Configurable extension shortcuts** in the global
   `~/.pi/agent/permission-mode/permission-mode.json`: `keyBindings.sandbox` and
   `keyBindings.network` accept one key, multiple keys, or `[]` to disable. All
