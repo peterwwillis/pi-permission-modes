@@ -125,6 +125,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the child pipes and Node appends the bytes to the same log file, so
   `bash_output` returns the output while the shell runs and after it ends.
   Everywhere else the child keeps writing the log file itself.
+- The `/perm` usage line named only the `alt+m` cycle order, so a mode the
+  config leaves out of `cycleOrder` (still reachable with `/perm <name>` and
+  `--perm`) looked missing. It now lists every defined mode: the cycle first,
+  then the rest.
 
 ## [2.7.2]
 
