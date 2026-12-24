@@ -17,6 +17,9 @@ const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/;
 // Only an entry that *starts* with the marker (or a `### Breaking` section)
 // counts; a prose mention inside another bullet must not force a major bump.
 const BREAKING_RE = /^(?:[-*]\s+)?(?:\*\*)?BREAKING[ -]CHANGE\b/m;
+// Documentation and repository tooling: not shipped behavior. A push that
+// only touches these waits for the next code release instead of cutting one.
+const NON_RELEASE_RE = /^(?:docs\/|misc\/|\.github\/|scripts\/|README\.md$|CHANGELOG\.md$|CONTRIBUTING\.md$|SECURITY\.md$|LICENSE$|\.gitignore$|\.gitattributes$)/;
 
 export function parseVersion(value) {
   const match = SEMVER_RE.exec(String(value).trim());
@@ -131,6 +134,15 @@ function git(root, args, options = {}) {
   }).trim();
 }
 
+export function isNonReleasePath(filePath) {
+  return NON_RELEASE_RE.test(filePath);
+}
+
+function changedFilesSince(root, tag) {
+  const output = git(root, ["diff", "--name-only", `${tag}..HEAD`]);
+  return output ? output.split("\n").map((file) => file.trim()).filter(Boolean) : [];
+}
+
 function versionTags(root) {
   const output = git(root, ["tag", "--list", "v*"]);
   if (!output) return [];
@@ -210,10 +222,15 @@ export function planRelease(root) {
     } else if (!parsedChangelog.hasEntries) {
       reason = "CHANGELOG Unreleased has no entries";
     } else {
-      bumpKind = bump;
-      nextVersion = bumpVersion(latest.version, bump);
-      shouldRelease = true;
-      reason = `Unreleased entries call for a ${bump} bump from ${latest.version}`;
+      const changed = changedFilesSince(root, latest.tag);
+      if (changed.length > 0 && changed.every(isNonReleasePath)) {
+        reason = `only documentation/tooling files changed since ${latest.tag}`;
+      } else {
+        bumpKind = bump;
+        nextVersion = bumpVersion(latest.version, bump);
+        shouldRelease = true;
+        reason = `Unreleased entries call for a ${bump} bump from ${latest.version}`;
+      }
     }
   }
 
@@ -383,6 +400,17 @@ function main() {
         : [],
     };
     console.log(JSON.stringify(summary, null, 2));
+    appendGithubOutput(
+      options.githubOutput,
+      plan.shouldRelease
+        ? {
+            should_release: "true",
+            version: plan.nextVersion,
+            tag: `v${plan.nextVersion}`,
+            reason: plan.reason,
+          }
+        : { should_release: "false", reason: plan.reason },
+    );
     return;
   }
 

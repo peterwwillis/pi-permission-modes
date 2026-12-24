@@ -61,9 +61,13 @@ is already newer than that tag, its version is used as-is. Otherwise the
 `## [Unreleased]` section decides: an entry line beginning with
 `BREAKING CHANGE:` / `BREAKING-CHANGE:` (or a `### Breaking` section) means a
 major bump, any `### Added` entry means a minor bump, and changes only under
-`Changed`, `Fixed`, `Security` (or other sections) mean a patch bump. An
-empty `Unreleased` section skips the release, as does a `HEAD` commit that is
-already `chore(release): ...`, an existing tag for the planned version, or a
+`Changed`, `Fixed`, `Security` (or other sections) mean a patch bump. If every
+file changed since the latest tag is documentation or repository tooling
+(`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE`,
+`docs/`, `misc/`, `.github/`, `scripts/`, `.gitignore`, `.gitattributes`), the
+release is skipped too; its changelog entries wait for the next code release.
+An empty `Unreleased` section skips the release, as does a `HEAD` commit that
+is already `chore(release): ...`, an existing tag for the planned version, or a
 `package.json` older than the latest tag.
 - **Release steps.** The script rewrites `package.json`, both root version
 fields in `package-lock.json`, and `CHANGELOG.md` (moving `Unreleased` entries

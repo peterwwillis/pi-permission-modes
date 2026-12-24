@@ -11,8 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   # Reuse the PR gate verbatim; release only runs if both jobs pass.
@@ -21,9 +20,33 @@ jobs:
     permissions:
       contents: read
 
-  release:
+  # Plan outside the protected environment so a docs-only push finishes
+  # without waiting for a reviewer. The release job only runs when this says
+  # a release is needed.
+  plan:
     needs: ci
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Plan release
+        id: plan
+        run: >-
+          node scripts/release.mjs --dry-run
+          --github-output "$GITHUB_OUTPUT"
+
+  release:
+    needs: [ci, plan]
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     environment: npm-release
     permissions:

@@ -10,6 +10,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`
   2.7.2 and that this fork's versions from 2.8.0 onward do not track upstream
   releases.
+- Release automation skips pushes that only change documentation or repository
+  tooling (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`,
+  `LICENSE`, `docs/`, `misc/`, `.github/`, `scripts/`, `.gitignore`,
+  `.gitattributes`); their entries wait for the next code release, and the
+  workflow plans outside the protected `npm-release` environment so these
+  pushes finish without an approval prompt.
 
 ## [2.8.0]
 
