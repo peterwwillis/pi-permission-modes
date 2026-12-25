@@ -47,6 +47,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ([docs/sandbox.md](docs/sandbox.md#unsandboxed-commands)).
 
 ### Changed
+- GitHub Actions workflows use `actions/checkout@v5` and
+  `actions/setup-node@v5`, which run on the Node 24 action runtime. This
+  removes the Node 20 deprecation warning; workflow inputs and steps are
+  unchanged.
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`
   2.7.2 and that this fork's versions from 2.8.0 onward do not track upstream
   releases.
