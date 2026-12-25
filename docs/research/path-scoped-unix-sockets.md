@@ -4,7 +4,8 @@ Gathered 2026-12-25. This note records the design research behind the Linux
 `allowUnixSockets` broker. The decision record is
 [ADR 0002](../adrs/0002-path-scoped-linux-unix-socket-broker.md). The reference
 implementation is `native/pi-sock-broker/` (Rust) with the extension wiring in
-`src/sock-broker.ts` and the built binary under `bin/linux-x64/`.
+`src/sock-broker.ts`. Static musl binaries for `linux-x64` and `linux-arm64`
+are built in CI into `bin/` and shipped in the core npm package.
 
 ## The problem
 

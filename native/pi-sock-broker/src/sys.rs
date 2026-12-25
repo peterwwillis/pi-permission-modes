@@ -37,20 +37,26 @@ pub const SOCK_DGRAM: u32 = 2;
 
 pub const AT_FDCWD: libc::c_int = -100;
 
-// _IOC calculations for linux/seccomp.h ioctls.
-const fn ioc(dir: u32, ty: u32, nr: u32, size: u32) -> libc::c_ulong {
-    ((dir << 30) | (size << 16) | (ty << 8) | nr) as libc::c_ulong
+// _IOC calculations for linux/seccomp.h ioctls. The request type differs
+// between glibc (c_ulong) and musl (c_int) in the libc crate.
+#[cfg(target_env = "musl")]
+type IoctlReq = libc::c_int;
+#[cfg(not(target_env = "musl"))]
+type IoctlReq = libc::c_ulong;
+
+const fn ioc(dir: u32, ty: u32, nr: u32, size: u32) -> IoctlReq {
+    ((dir << 30) | (size << 16) | (ty << 8) | nr) as IoctlReq
 }
 const IOC_WRITE: u32 = 1;
 const IOC_READ: u32 = 2;
 const SECCOMP_IOC_MAGIC: u32 = b'!' as u32;
 
-pub const SECCOMP_IOCTL_NOTIF_RECV: libc::c_ulong =
+pub const SECCOMP_IOCTL_NOTIF_RECV: IoctlReq =
     ioc(IOC_READ | IOC_WRITE, SECCOMP_IOC_MAGIC, 0, 80);
-pub const SECCOMP_IOCTL_NOTIF_SEND: libc::c_ulong =
+pub const SECCOMP_IOCTL_NOTIF_SEND: IoctlReq =
     ioc(IOC_READ | IOC_WRITE, SECCOMP_IOC_MAGIC, 1, 24);
-pub const SECCOMP_IOCTL_NOTIF_ID_VALID: libc::c_ulong = ioc(IOC_WRITE, SECCOMP_IOC_MAGIC, 2, 8);
-pub const SECCOMP_IOCTL_NOTIF_ADDFD: libc::c_ulong = ioc(IOC_WRITE, SECCOMP_IOC_MAGIC, 3, 24);
+pub const SECCOMP_IOCTL_NOTIF_ID_VALID: IoctlReq = ioc(IOC_WRITE, SECCOMP_IOC_MAGIC, 2, 8);
+pub const SECCOMP_IOCTL_NOTIF_ADDFD: IoctlReq = ioc(IOC_WRITE, SECCOMP_IOC_MAGIC, 3, 24);
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -228,11 +234,10 @@ pub fn send_fd(sock: i32, fd: i32, byte: u8) -> io::Result<()> {
     if space > ctrl.0.len() {
         return Err(io::Error::from_raw_os_error(libc::EINVAL));
     }
-    let hdr = libc::cmsghdr {
-        cmsg_len: unsafe { libc::CMSG_LEN(std::mem::size_of::<i32>() as u32) } as _,
-        cmsg_level: libc::SOL_SOCKET,
-        cmsg_type: libc::SCM_RIGHTS,
-    };
+    let mut hdr: libc::cmsghdr = unsafe { std::mem::zeroed() };
+    hdr.cmsg_len = unsafe { libc::CMSG_LEN(std::mem::size_of::<i32>() as u32) } as _;
+    hdr.cmsg_level = libc::SOL_SOCKET;
+    hdr.cmsg_type = libc::SCM_RIGHTS;
     unsafe {
         std::ptr::write_unaligned(ctrl.0.as_mut_ptr() as *mut libc::cmsghdr, hdr);
         let data = ctrl.0.as_mut_ptr().add(libc::CMSG_LEN(0) as usize);

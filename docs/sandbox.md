@@ -439,6 +439,9 @@ extension sets as the runtime's `bwrapPath` and `seccomp.applyPath`:
 - Needs Linux 5.9+ (seccomp notify ADDFD), x86_64 or aarch64, and
   `yama.ptrace_scope` 0 or 1. Otherwise `allowUnixSockets` has no effect on
   Linux and `/sandbox` names the reason.
+- The bundled x86_64 and aarch64 binaries are static musl builds shipped in
+  the core extension package (`bin/linux-x64/` and `bin/linux-arm64/`); they
+  need no distribution libraries.
 - Global config may point to a different executable with `unixSocketBroker`
   (absolute path); a project config cannot set it. The executable runs with
   your rights on the host, so keep it outside sandbox-writable paths. It must

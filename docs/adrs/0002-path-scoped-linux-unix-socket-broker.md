@@ -71,11 +71,21 @@ retire it when Landlock `RESOLVE_UNIX` reaches the supported kernel floor.
 
 ### The compiled executable
 
-- The reference implementation is a small statically built Rust program,
-  source under `native/pi-sock-broker/`, built binaries under
-  `bin/linux-<arch>/pi-sock-broker`. Build with `npm run build:broker` (host
-  arch) or `bash native/pi-sock-broker/build.sh aarch64` with that target and
-  linker installed.
+- The reference implementation is a small Rust program, source under
+  `native/pi-sock-broker/`. It is built for `x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl` with `+crt-static`, producing static-pie or
+  static ELF binaries that need no distribution libraries. musl is MIT
+  licensed, which avoids glibc's LGPL static-linking relinking duties and
+  also makes the binaries smaller (about 470 KB x86_64 and 410 KB aarch64
+  uncompressed).
+- The binaries ship in the core npm package under
+  `bin/linux-x64/pi-sock-broker` and `bin/linux-arm64/pi-sock-broker` (no
+  separate platform package). They are not committed to git: CI builds and
+  verifies both, and the release workflow builds them from the release
+  commit before `npm publish` packs `bin/`. `build.sh` accepts the target
+  architecture and uses Rust's bundled `rust-lld` for cross-links;
+  `verify.sh` checks both files are executable and have no dynamic
+  interpreter or `NEEDED` shared libraries.
 - The global config may point to an alternative executable with the top-level
   key `unixSocketBroker` (absolute path, global config only). A project config
   cannot set it. The alternative must implement the same two-role contract:

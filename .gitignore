@@ -14,5 +14,6 @@ sandbox.json
 # (package.json pi.video), not in the repo
 *.mp4
 
-# Rust build output for the Linux Unix socket broker
+# Rust build output for the Linux Unix socket broker; CI builds bin/ before npm publish
 native/*/target/
+/bin/

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -30,7 +30,6 @@ test("bundledBrokerPath resolves the package bin directory and checks executabil
   assert.equal(seen.length, 1);
   assert.equal(bundledBrokerPath("ia32", import.meta.url, () => true), undefined);
   assert.equal(bundledBrokerPath("x64", import.meta.url, () => false), undefined);
-  assert.ok(existsSync(path.join(path.dirname(new URL(import.meta.url).pathname), "..", "bin", "linux-x64", "pi-sock-broker")));
 });
 
 test("kernelBrokerProblem enforces kernel 5.9 and yama ptrace_scope <= 1", () => {
