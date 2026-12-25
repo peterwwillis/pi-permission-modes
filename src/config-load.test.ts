@@ -727,19 +727,19 @@ test("sandbox.unsandboxedCommands: global list kept, wrong type dropped, project
   const s = sandbox({
     global: {
       modes: {
-        build: { sandbox: { unsandboxedCommands: ["termic", "/usr/bin/other"] } },
-        plan: { sandbox: { unsandboxedCommands: "termic" } },
+        build: { sandbox: { unsandboxedCommands: ["docker", "/usr/bin/other"] } },
+        plan: { sandbox: { unsandboxedCommands: "docker" } },
       },
     },
     project: {
       modes: {
-        build: { sandbox: { unsandboxedCommands: ["termic", "/elsewhere"] } },
+        build: { sandbox: { unsandboxedCommands: ["docker", "/elsewhere"] } },
         default: { sandbox: { unsandboxedCommands: ["/elsewhere"] } },
       },
     },
   });
   const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
-  assert.deepEqual(c.modes.build.sandbox.unsandboxedCommands, ["termic"]);
+  assert.deepEqual(c.modes.build.sandbox.unsandboxedCommands, ["docker"]);
   assert.deepEqual(c.modes.default.sandbox.unsandboxedCommands, []);
   assert.equal(c.modes.plan.sandbox.unsandboxedCommands, undefined);
   assert.ok(s.errors.some((e) => /unsandboxedCommands.*wrong type/.test(e)));

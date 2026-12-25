@@ -1601,8 +1601,8 @@ test("sandbox.unsandboxedCommands: policy allow runs without the sandbox-unavail
   const root = path.join(base, "proj");
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
-  const exe = path.join(bin, "termic");
-  writeFileSync(exe, "#!/bin/sh\necho termic-ran\n", { mode: 0o755 });
+  const exe = path.join(bin, "docker");
+  writeFileSync(exe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
   const h = await setup({ base, globalConfig: { modes: { build: { sandbox: { unsandboxedCommands: [exe] } } } } });
   try {
     await h.perm("build");
@@ -1620,7 +1620,7 @@ test("sandbox.unsandboxedCommands: policy allow runs without the sandbox-unavail
     const before = h.ctx.prompts.length;
     h.ctx.answers.push("Deny");
     // A path-spoofed copy at another path does not match an exact-path entry.
-    const spoof = path.join(root, "spoof-termic");
+    const spoof = path.join(root, "spoof-docker");
     writeFileSync(spoof, "#!/bin/sh\necho spoof\n", { mode: 0o755 });
     assert.equal((await h.call("bash", { command: spoof }))?.block, true);
     assert.match(h.ctx.prompts.at(-1)?.title ?? "", /sandbox unavailable/);
@@ -1635,8 +1635,8 @@ test("sandbox.unsandboxedCommands: policy deny still blocks and ask still prompt
   const denyBase = mkdtempSync(path.join(tmpdir(), "perm-unsbx-deny-"));
   const denyRoot = path.join(denyBase, "proj");
   mkdirSync(denyRoot, { recursive: true });
-  const denyExe = path.join(denyRoot, "termic");
-  writeFileSync(denyExe, "#!/bin/sh\necho termic-ran\n", { mode: 0o755 });
+  const denyExe = path.join(denyRoot, "docker");
+  writeFileSync(denyExe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
   const deny = await setup({ base: denyBase, globalConfig: { modes: { build: { sandbox: { unsandboxedCommands: [denyExe] }, permission: { bash: "deny" } } } } });
   try {
     await deny.perm("build");
@@ -1651,8 +1651,8 @@ test("sandbox.unsandboxedCommands: policy deny still blocks and ask still prompt
   const askBase = mkdtempSync(path.join(tmpdir(), "perm-unsbx-ask-"));
   const askRoot = path.join(askBase, "proj");
   mkdirSync(askRoot, { recursive: true });
-  const askExe = path.join(askRoot, "termic");
-  writeFileSync(askExe, "#!/bin/sh\necho termic-ran\n", { mode: 0o755 });
+  const askExe = path.join(askRoot, "docker");
+  writeFileSync(askExe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
   const ask = await setup({ base: askBase, globalConfig: { modes: { build: { sandbox: { unsandboxedCommands: [askExe] }, permission: { bash: "ask" } } } } });
   try {
     await ask.perm("build");
@@ -1669,8 +1669,8 @@ test("sandbox.unsandboxedCommands: policy deny still blocks and ask still prompt
   const project = await setup();
   try {
     await project.perm("build");
-    const exe = path.join(project.root, "termic");
-    writeFileSync(exe, "#!/bin/sh\necho termic-ran\n", { mode: 0o755 });
+    const exe = path.join(project.root, "docker");
+    writeFileSync(exe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
     mkdirSync(path.join(project.root, ".pi"), { recursive: true });
     writeFileSync(path.join(project.root, ".pi/permission-mode.json"), JSON.stringify({ modes: { build: { sandbox: { unsandboxedCommands: [exe] } } } }));
     await project.pi.emit("session_start", {}, project.ctx);

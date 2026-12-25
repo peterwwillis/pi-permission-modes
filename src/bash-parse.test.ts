@@ -587,37 +587,37 @@ test("analyzeBash: a literal `cd <dir> &&` moves the paths after it; anything it
 
 test("simpleCommandHead: accepts one plain simple command and rejects every chain/substitution/redirect shape", () => {
   const simple = (name: string, ...args: SyntaxNodeLike[]) => program(node("command", [name, ...args.map((a) => a.text)].join(" "), [cmdName(name), ...args]));
-  assert.equal(simpleCommandHead(simple("termic")), "termic");
-  assert.equal(simpleCommandHead(simple("termic", word("status"))), "termic");
+  assert.equal(simpleCommandHead(simple("docker")), "docker");
+  assert.equal(simpleCommandHead(simple("docker", word("ps"))), "docker");
   // Chains, pipes, redirects, substitutions, subshells, compounds, assignments.
-  assert.equal(simpleCommandHead(program(node("list", "termic && echo x", [cmd("termic"), node("&&", "&&"), cmd("echo", "x")]))), undefined);
-  assert.equal(simpleCommandHead(program(node("pipeline", "termic | cat", [cmd("termic"), node("|", "|"), cmd("cat")]))), undefined);
-  assert.equal(simpleCommandHead(program(node("redirected_statement", "termic > out", [cmd("termic"), node("file_redirect", "> out", [word("out")])]))), undefined);
-  assert.equal(simpleCommandHead(program(node("command", "FOO=1 termic", [node("variable_assignment", "FOO=1"), cmdName("termic")]))), undefined);
-  assert.equal(simpleCommandHead(program(node("command", "termic $(x)", [cmdName("termic"), node("command_substitution", "$(x)", [cmd("x")])]))), undefined);
-  assert.equal(simpleCommandHead(program(node("subshell", "(termic)", [cmd("termic")]))), undefined);
+  assert.equal(simpleCommandHead(program(node("list", "docker && echo x", [cmd("docker"), node("&&", "&&"), cmd("echo", "x")]))), undefined);
+  assert.equal(simpleCommandHead(program(node("pipeline", "docker | cat", [cmd("docker"), node("|", "|"), cmd("cat")]))), undefined);
+  assert.equal(simpleCommandHead(program(node("redirected_statement", "docker > out", [cmd("docker"), node("file_redirect", "> out", [word("out")])]))), undefined);
+  assert.equal(simpleCommandHead(program(node("command", "FOO=1 docker", [node("variable_assignment", "FOO=1"), cmdName("docker")]))), undefined);
+  assert.equal(simpleCommandHead(program(node("command", "docker $(x)", [cmdName("docker"), node("command_substitution", "$(x)", [cmd("x")])]))), undefined);
+  assert.equal(simpleCommandHead(program(node("subshell", "(docker)", [cmd("docker")]))), undefined);
   // Trailing separators/comments/background operators are extra root nodes -> not simple.
-  assert.equal(simpleCommandHead(node("program", "termic;", [cmd("termic"), node(";", ";")])), undefined);
-  assert.equal(simpleCommandHead(node("program", "termic &", [cmd("termic"), node("&", "&")])), undefined);
-  assert.equal(simpleCommandHead(node("program", "termic # c", [cmd("termic"), node("comment", "# c")])), undefined);
+  assert.equal(simpleCommandHead(node("program", "docker;", [cmd("docker"), node(";", ";")])), undefined);
+  assert.equal(simpleCommandHead(node("program", "docker &", [cmd("docker"), node("&", "&")])), undefined);
+  assert.equal(simpleCommandHead(node("program", "docker # c", [cmd("docker"), node("comment", "# c")])), undefined);
   // Structural leaf: a glob-looking word still parses as a simple head, but
   // matching rejects it (and variables/quoted heads never become a plain word).
   assert.equal(simpleCommandHead(program(node("command", "$CMD", [node("command_name", "$CMD", [node("simple_expansion", "$CMD")])]))), undefined);
-  assert.equal(simpleCommandHead(program(node("command", "ter*", [node("command_name", "ter*", [word("ter*")])]))), "ter*");
-  assert.ok(!matchesUnsandboxedCommandHead("ter*", ["ter*"]));
-  assert.equal(simpleCommandHead(program(node("command", "'termic'", [node("command_name", "'termic'", [node("raw_string", "'termic'")])]))), undefined);
+  assert.equal(simpleCommandHead(program(node("command", "dock*", [node("command_name", "dock*", [word("dock*")])]))), "dock*");
+  assert.ok(!matchesUnsandboxedCommandHead("dock*", ["dock*"]));
+  assert.equal(simpleCommandHead(program(node("command", "'docker'", [node("command_name", "'docker'", [node("raw_string", "'docker'")])]))), undefined);
 });
 
 test("matchesUnsandboxedCommandHead: exact names/paths only; wrappers, shells, interpreters and privilege never match", () => {
-  assert.ok(matchesUnsandboxedCommandHead("termic", ["termic"]));
-  assert.ok(matchesUnsandboxedCommandHead("termic", ["/usr/bin/other", "termic"]));
-  assert.ok(!matchesUnsandboxedCommandHead("./termic", ["termic"]));
-  assert.ok(!matchesUnsandboxedCommandHead("/tmp/termic", ["termic"]));
-  assert.ok(!matchesUnsandboxedCommandHead("/usr/bin/termic", ["termic"]));
-  assert.ok(matchesUnsandboxedCommandHead("/usr/bin/termic", ["/usr/bin/termic"]));
-  assert.ok(!matchesUnsandboxedCommandHead("/tmp/termic", ["/usr/bin/termic"]));
-  assert.ok(matchesUnsandboxedCommandHead("~/bin/termic", ["~/bin/termic"]));
-  assert.ok(!matchesUnsandboxedCommandHead("./termic", ["./termic"])); // relative path entries are not accepted
+  assert.ok(matchesUnsandboxedCommandHead("docker", ["docker"]));
+  assert.ok(matchesUnsandboxedCommandHead("docker", ["/usr/bin/other", "docker"]));
+  assert.ok(!matchesUnsandboxedCommandHead("./docker", ["docker"]));
+  assert.ok(!matchesUnsandboxedCommandHead("/tmp/docker", ["docker"]));
+  assert.ok(!matchesUnsandboxedCommandHead("/usr/bin/docker", ["docker"]));
+  assert.ok(matchesUnsandboxedCommandHead("/usr/bin/docker", ["/usr/bin/docker"]));
+  assert.ok(!matchesUnsandboxedCommandHead("/tmp/docker", ["/usr/bin/docker"]));
+  assert.ok(matchesUnsandboxedCommandHead("~/bin/docker", ["~/bin/docker"]));
+  assert.ok(!matchesUnsandboxedCommandHead("./docker", ["./docker"])); // relative path entries are not accepted
   // Even if listed, dangerous heads are refused.
   for (const [head, entry] of [["env", "env"], ["time", "time"], ["xargs", "xargs"], ["bash", "bash"], ["python3", "python3"], ["sudo", "sudo"], ["/usr/bin/sudo", "/usr/bin/sudo"]] as const) {
     assert.ok(!matchesUnsandboxedCommandHead(head, [entry]), `${head} must not match`);
@@ -626,42 +626,42 @@ test("matchesUnsandboxedCommandHead: exact names/paths only; wrappers, shells, i
 
 test("analyzeBash: approved unsandboxed commands match only exact single simple heads (skips if WASM absent)", async () => {
   const root = "/home/u/proj";
-  const probe = await analyzeBash("true", root, [], {}, ["termic"]);
+  const probe = await analyzeBash("true", root, [], {}, ["docker"]);
   if (probe.usedFallback) return;
   const yes: [string, string[]][] = [
-    ["termic", ["termic"]],
-    ["termic status --json", ["termic"]],
-    ["/usr/bin/termic status", ["/usr/bin/termic"]],
-    ["~/bin/termic", ["~/bin/termic"]],
+    ["docker", ["docker"]],
+    ["docker ps", ["docker"]],
+    ["/usr/bin/docker ps", ["/usr/bin/docker"]],
+    ["~/bin/docker", ["~/bin/docker"]],
   ];
   for (const [cmd, entries] of yes) {
     assert.equal((await analyzeBash(cmd, root, [], {}, entries)).approvedUnsandboxed, true, cmd);
   }
   const no: [string, string[]][] = [
-    ["./termic", ["termic"]],
-    ["/tmp/termic", ["termic"]],
-    ["/usr/bin/termic", ["termic"]],
-    ["/tmp/termic", ["/usr/bin/termic"]],
-    ["termic && echo x", ["termic"]],
-    ["termic || echo x", ["termic"]],
-    ["termic; echo x", ["termic"]],
-    ["termic | cat", ["termic"]],
-    ["termic > out", ["termic"]],
-    ["termic < in", ["termic"]],
-    ["termic 2>&1", ["termic"]],
-    ["termic $(echo x)", ["termic"]],
-    ["termic `echo x`", ["termic"]],
-    ["(termic)", ["termic"]],
-    ["FOO=1 termic", ["termic"]],
-    ["env termic", ["termic"]],
-    ["sudo termic", ["termic"]],
-    ["time termic", ["termic"]],
-    ["xargs termic", ["termic"]],
-    ["bash -c termic", ["termic"]],
-    ["termic <<EOF\nx\nEOF", ["termic"]],
-    ["ter*", ["termic"]],
-    ["$CMD", ["termic"]],
-    ["env termic", ["env"]],
+    ["./docker", ["docker"]],
+    ["/tmp/docker", ["docker"]],
+    ["/usr/bin/docker", ["docker"]],
+    ["/tmp/docker", ["/usr/bin/docker"]],
+    ["docker && echo x", ["docker"]],
+    ["docker || echo x", ["docker"]],
+    ["docker; echo x", ["docker"]],
+    ["docker | cat", ["docker"]],
+    ["docker > out", ["docker"]],
+    ["docker < in", ["docker"]],
+    ["docker 2>&1", ["docker"]],
+    ["docker $(echo x)", ["docker"]],
+    ["docker `echo x`", ["docker"]],
+    ["(docker)", ["docker"]],
+    ["FOO=1 docker", ["docker"]],
+    ["env docker", ["docker"]],
+    ["sudo docker", ["docker"]],
+    ["time docker", ["docker"]],
+    ["xargs docker", ["docker"]],
+    ["bash -c docker", ["docker"]],
+    ["docker <<EOF\nx\nEOF", ["docker"]],
+    ["dock*", ["docker"]],
+    ["$CMD", ["docker"]],
+    ["env docker", ["env"]],
     ["bash -c true", ["bash"]],
     ["sudo id", ["sudo"]],
   ];

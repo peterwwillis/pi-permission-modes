@@ -352,14 +352,14 @@ commands that may run without the OS sandbox:
 
 ```jsonc
 "sandbox": {
-  "unsandboxedCommands": ["termic"]
+  "unsandboxedCommands": ["docker"]
 }
 ```
 
 Only a single, simple command whose command name matches an entry exactly
 qualifies; command-line arguments are allowed, and the match is on the
 command head only. Entries without `/` match only a bare command name with no
-path separator, so `./termic`, `/tmp/termic` and a path-spoofed copy do not
+path separator, so `./docker`, `/tmp/docker` and a path-spoofed copy do not
 match. Entries with `/` match that exact absolute or `~`-expanded head path. Any
 chain (`&&`, `||`, `;`), pipe, subshell, command or process substitution,
 backtick, heredoc, redirection, leading `NAME=value` assignment, glob,
