@@ -237,6 +237,13 @@
           },
           "description": "Roots the bash escape heuristic treats as inside (remote paths in ssh commands, say): a path under one does not prompt as outside the project, and the command runs sandboxed as usual. Bash only; grants no file-tool or sandbox access. Projects may remove entries, never add."
         },
+        "unsandboxedCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Single simple commands whose command head exactly matches an entry may run without the OS sandbox; the normal bash policy still applies (deny blocks, ask prompts, allow passes). Global config only; a project may remove entries, never add. Entries run with full user rights: list only trusted commands, never anything the sandbox can write to. See docs/sandbox.md#unsandboxed-commands."
+        },
         "allowUnixSockets": {
           "type": "array",
           "items": {

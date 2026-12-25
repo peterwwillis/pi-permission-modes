@@ -46,6 +46,11 @@ export interface BashGate {
  *                       unavailable sandbox report their own cause instead, so
  *                       the model is never told a policy story about a
  *                       non-policy block.
+ * @param configuredUnsandboxed true when the command is a single simple command
+ *                       whose head is listed in `sandbox.unsandboxedCommands`.
+ *                       It only bypasses the OS sandbox: deny still blocks and
+ *                       ask still prompts, while allow runs unsandboxed without
+ *                       the generic escape/sandbox-unavailable prompt.
  *
  * Parity with the old decideBash:
  *   - sandbox disabled, action=allow     → allow (runs unsandboxed via execPlan)
@@ -62,6 +67,7 @@ export function bashGate(
   sandboxEnabled: boolean,
   sandboxReady: boolean,
   policyReason?: string,
+  configuredUnsandboxed = false,
 ): BashGate {
   const gate = (kind: BashGateKind, title: string, reason: string, onApproveUnsandboxed: boolean): BashGate => ({
     kind,
@@ -83,16 +89,22 @@ export function bashGate(
     return gate("allow", "", "", false);
   }
 
-  // Out-of-project / privilege escalation: prompt, run unsandboxed once approved
-  // (the sandbox would block a genuine escape anyway). A refusal here is about
-  // the escape, not the policy - report its cause, not the rule's reason.
-  if (outsideReason) return gate("prompt", `Allow bash? (${outsideReason})`, deniedByUser(`bash command (${outsideReason})`), true);
+  // A configured unsandboxed command bypasses only the OS sandbox: the policy
+  // action still governs (deny handled above; ask prompts as a normal policy
+  // ask and runs unsandboxed on approval), so the escape and unavailable-
+  // sandbox prompts do not apply.
+  if (!configuredUnsandboxed) {
+    // Out-of-project / privilege escalation: prompt, run unsandboxed once approved
+    // (the sandbox would block a genuine escape anyway). A refusal here is about
+    // the escape, not the policy - report its cause, not the rule's reason.
+    if (outsideReason) return gate("prompt", `Allow bash? (${outsideReason})`, deniedByUser(`bash command (${outsideReason})`), true);
 
-  // In-project but the sandbox is unavailable: never run silently unprotected.
-  if (!sandboxReady) return gate("prompt", "Allow bash? (sandbox unavailable)", deniedByUser("bash command (sandbox unavailable)"), true);
+    // In-project but the sandbox is unavailable: never run silently unprotected.
+    if (!sandboxReady) return gate("prompt", "Allow bash? (sandbox unavailable)", deniedByUser("bash command (sandbox unavailable)"), true);
+  }
 
-  // In-project, sandbox ready: the policy action drives it.
-  if (action === "ask") return gate("prompt", "Allow bash?", policyReason ?? deniedByUser("bash command"), false);
+  // In-project, sandbox ready (or configured unsandboxed): the policy action drives it.
+  if (action === "ask") return gate("prompt", "Allow bash?", policyReason ?? deniedByUser("bash command"), configuredUnsandboxed);
   return gate("allow", "", "", false);
 }
 

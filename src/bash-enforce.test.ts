@@ -46,6 +46,25 @@ test("bashGate: deny blocks regardless of sandbox state", () => {
   for (const enabled of [true, false]) {
     assert.equal(bashGate("deny", undefined, enabled, true).kind, "block");
   }
+  assert.equal(bashGate("deny", undefined, true, true, undefined, true).kind, "block");
+});
+
+test("bashGate: configured unsandboxed command bypasses only the sandbox; policy allow/ask/deny still applies", () => {
+  // allow: runs unsandboxed without escape or sandbox-unavailable prompt.
+  assert.equal(bashGate("allow", undefined, true, true, undefined, true).kind, "allow");
+  assert.equal(bashGate("allow", undefined, true, false, undefined, true).kind, "allow");
+  assert.equal(bashGate("allow", OUTSIDE, true, true, undefined, true).kind, "allow");
+  // ask: normal policy prompt, unsandboxed on approval (no escape/degraded wording).
+  const ask = bashGate("ask", undefined, true, true, undefined, true);
+  assert.equal(ask.kind, "prompt");
+  assert.equal(ask.title, "Allow bash?");
+  assert.equal(ask.onApproveUnsandboxed, true);
+  const askDown = bashGate("ask", OUTSIDE, true, false, "rule reason", true);
+  assert.equal(askDown.kind, "prompt");
+  assert.equal(askDown.title, "Allow bash?");
+  assert.equal(askDown.reason, "rule reason");
+  // deny handled above; no silent allow.
+  assert.equal(bashGate("deny", undefined, true, true, "no", true).kind, "block");
 });
 
 test("bashGate: per-rule policyReason overrides block and refusal reasons", () => {

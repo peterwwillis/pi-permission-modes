@@ -1596,6 +1596,97 @@ test("directional external_directory: Build-style read allow, write ask, and pro
   }
 });
 
+test("sandbox.unsandboxedCommands: policy allow runs without the sandbox-unavailable prompt; chains/spoofs/deny/ask behave", { skip }, async () => {
+  const base = mkdtempSync(path.join(tmpdir(), "perm-unsbx-"));
+  const root = path.join(base, "proj");
+  const bin = path.join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  const exe = path.join(bin, "docker");
+  writeFileSync(exe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
+  const interp = path.join(bin, "python3");
+  writeFileSync(interp, "#!/bin/sh\necho python-ran\n", { mode: 0o755 });
+  const h = await setup({ base, globalConfig: { modes: { build: { sandbox: { unsandboxedCommands: [exe, interp] } } } } });
+  try {
+    await h.perm("build");
+    // Exact single command: policy allow bypasses the degraded sandbox prompt.
+    assert.equal(await h.call("bash", { command: exe }), undefined);
+    assert.equal(await h.call("bash", { command: `${exe} status --json` }), undefined);
+    // A listed interpreter/script command is allowed like any other command.
+    assert.equal(await h.call("bash", { command: interp }), undefined);
+    assert.equal(await h.call("bash", { command: `${interp} script.py` }), undefined);
+    assert.equal(h.ctx.prompts.length, 0);
+    // A chain with the approved command plus another command is not approved.
+    for (const command of [`${exe} && echo extra`, `${exe}; echo extra`, `${exe} | cat`, `${exe} > out`, `env ${exe}`, `FOO=1 ${exe}`, `${exe} $(echo x)`]) {
+      h.ctx.answers.push("Deny");
+      const res = await h.call("bash", { command });
+      assert.equal(res?.block, true, command);
+      assert.match(h.ctx.prompts.at(-1)?.title ?? "", /sandbox unavailable/, command);
+    }
+    const before = h.ctx.prompts.length;
+    h.ctx.answers.push("Deny");
+    // A path-spoofed copy at another path does not match an exact-path entry.
+    const spoof = path.join(root, "spoof-docker");
+    writeFileSync(spoof, "#!/bin/sh\necho spoof\n", { mode: 0o755 });
+    assert.equal((await h.call("bash", { command: spoof }))?.block, true);
+    assert.match(h.ctx.prompts.at(-1)?.title ?? "", /sandbox unavailable/);
+    assert.equal(h.ctx.prompts.length, before + 1);
+  } finally {
+    h.cleanup();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("sandbox.unsandboxedCommands: policy deny still blocks and ask still prompts as a normal policy ask", { skip }, async () => {
+  const denyBase = mkdtempSync(path.join(tmpdir(), "perm-unsbx-deny-"));
+  const denyRoot = path.join(denyBase, "proj");
+  mkdirSync(denyRoot, { recursive: true });
+  const denyExe = path.join(denyRoot, "docker");
+  writeFileSync(denyExe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
+  const deny = await setup({ base: denyBase, globalConfig: { modes: { build: { sandbox: { unsandboxedCommands: [denyExe] }, permission: { bash: "deny" } } } } });
+  try {
+    await deny.perm("build");
+    const blocked = await deny.call("bash", { command: denyExe });
+    assert.equal(blocked?.block, true);
+    assert.match(blocked?.reason ?? "", /denied by policy/);
+    assert.equal(deny.ctx.prompts.length, 0);
+  } finally {
+    deny.cleanup();
+    rmSync(denyBase, { recursive: true, force: true });
+  }
+  const askBase = mkdtempSync(path.join(tmpdir(), "perm-unsbx-ask-"));
+  const askRoot = path.join(askBase, "proj");
+  mkdirSync(askRoot, { recursive: true });
+  const askExe = path.join(askRoot, "docker");
+  writeFileSync(askExe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
+  const ask = await setup({ base: askBase, globalConfig: { modes: { build: { sandbox: { unsandboxedCommands: [askExe] }, permission: { bash: "ask" } } } } });
+  try {
+    await ask.perm("build");
+    ask.ctx.answers.push("Deny");
+    const blocked = await ask.call("bash", { command: askExe });
+    assert.equal(blocked?.block, true);
+    assert.equal(ask.ctx.prompts.length, 1);
+    assert.match(ask.ctx.prompts[0].title, /^Allow bash\? `/);
+    assert.doesNotMatch(ask.ctx.prompts[0].title, /sandbox unavailable|path outside project/);
+  } finally {
+    ask.cleanup();
+    rmSync(askBase, { recursive: true, force: true });
+  }
+  const project = await setup();
+  try {
+    await project.perm("build");
+    const exe = path.join(project.root, "docker");
+    writeFileSync(exe, "#!/bin/sh\necho docker-ran\n", { mode: 0o755 });
+    mkdirSync(path.join(project.root, ".pi"), { recursive: true });
+    writeFileSync(path.join(project.root, ".pi/permission-mode.json"), JSON.stringify({ modes: { build: { sandbox: { unsandboxedCommands: [exe] } } } }));
+    await project.pi.emit("session_start", {}, project.ctx);
+    project.ctx.answers.push("Deny");
+    assert.equal((await project.call("bash", { command: exe }))?.block, true);
+    assert.match(project.ctx.prompts.at(-1)?.title ?? "", /sandbox unavailable/);
+  } finally {
+    project.cleanup();
+  }
+});
+
 test("unsandboxed modes judge bash per command: chains, prefixes, quoting, the path gate (#26, #21)", { skip }, async () => {
   const h = await setup({
     globalConfig: {

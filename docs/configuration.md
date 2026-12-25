@@ -113,9 +113,9 @@ and `applyProject`).
 
 ### Sandbox lists
 
-- `allowWrite`, `allowRead`, `insideRoots`, and `allowUnixSockets` are
+- `allowWrite`, `allowRead`, `insideRoots`, `unsandboxedCommands`, and `allowUnixSockets` are
   intersected with the base (a project can only remove writable roots,
-  carve-outs, inside roots, or sockets).
+  carve-outs, inside roots, approved unsandboxed commands, or sockets).
 - `denyRead` and `denyWrite` are unioned (a project can only add denies).
 
 ### Network
@@ -194,7 +194,8 @@ until the shipped defaults change again.
         "allowRead": [],                // readable again inside denyRead (strict home)
         "denyWrite": [],
         "network": { "allowedDomains": ["github.com", "*.github.com"], "deniedDomains": [] },
-        "askOnBlockedHost": true        // live prompt for hosts outside the allowlist (false = silent deny)
+        "askOnBlockedHost": true,       // live prompt for hosts outside the allowlist (false = silent deny)
+        "unsandboxedCommands": []       // single simple commands allowed outside the OS sandbox (global only)
       },
       "permission": {
         "path": { "*": "allow", "*.env": "deny" },  // cross-cutting gate (deny overrides per-tool allow)

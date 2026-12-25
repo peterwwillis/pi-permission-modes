@@ -34,6 +34,7 @@ import {
 } from "./heuristics.ts";
 import { winPathCandidate } from "./win-paths.ts";
 import { bashPathEscapes, SAFE_OUTSIDE_RE } from "./paths.ts";
+import { expandHome } from "./resolve.ts";
 
 /** An output redirect: operator text (`>`, `>>`, `2>`, `&>`, …) and target word. */
 export interface BashRedirect {
@@ -692,9 +693,87 @@ export function escapeTargetFromReason(reason: string | undefined, root: string,
   return path.resolve(root, p);
 }
 
-/** A parser that turns a command string into commands (real or, in tests, fake). */
+/** A parser that turns a command string into a syntax tree (or undefined when it cannot parse). */
 export interface BashParser {
-  parse(command: string): BashCommand[];
+  parseTree(command: string): SyntaxNodeLike | undefined;
+}
+
+/** Node types that never belong in a simple single command (redirections, chains, substitutions, assignments...). */
+const UNSANDBOXED_UNSAFE_NODES = new Set([
+  "command_substitution",
+  "process_substitution",
+  "subshell",
+  "redirected_statement",
+  "file_redirect",
+  "heredoc_redirect",
+  "heredoc_body",
+  "list",
+  "pipeline",
+  "compound_statement",
+  "test_command",
+  "variable_assignment",
+]);
+
+/** Characters forbidden in an approved unsandboxed command head (shell metacharacters, quotes, expansions, whitespace). */
+const UNSANDBOXED_HEAD_UNSAFE = /[$`*?[\]{}'"\\\s;&|<>()]/;
+
+function containsUnsafeNode(node: SyntaxNodeLike): boolean {
+  if (UNSANDBOXED_UNSAFE_NODES.has(node.type)) return true;
+  return (node.children ?? []).some(containsUnsafeNode);
+}
+
+/** True when the head is a plain command name or absolute/~ path (no metacharacters). */
+function safeUnsandboxedHead(head: string): boolean {
+  if (!head || head === "~" || UNSANDBOXED_HEAD_UNSAFE.test(head)) return false;
+  return !head.includes("~") || head.startsWith("~/");
+}
+
+/**
+ * Strict pure check of a parsed tree (real or fake): return the command head
+ * only when the whole line is exactly one simple command - one command node,
+ * one plain word head, no assignments, redirections, substitutions, pipes,
+ * lists, compounds or nesting. Anything unknown returns undefined.
+ */
+export function simpleCommandHead(root: SyntaxNodeLike): string | undefined {
+  if (root.type !== "program") return undefined;
+  const top = root.children ?? [];
+  if (top.length !== 1 || top[0].type !== "command") return undefined;
+  const cmd = top[0];
+  let head: string | undefined;
+  for (const child of cmd.children ?? []) {
+    if (child.type === "command_name") {
+      if (head !== undefined) return undefined;
+      const words = child.children ?? [];
+      if (words.length !== 1 || words[0].type !== "word" || (words[0].children?.length ?? 0) > 0) return undefined;
+      head = words[0].text;
+    } else if (ARG_TYPES.has(child.type)) {
+      if (containsUnsafeNode(child)) return undefined;
+    } else {
+      return undefined;
+    }
+  }
+  return head;
+}
+
+/**
+ * True when a command head exactly matches a `sandbox.unsandboxedCommands`
+ * entry: entries without `/` match only a head with no path separator;
+ * entries with `/` match the exact absolute/`~`-expanded head path. Any listed
+ * command head is allowed, whether compiled or interpreted.
+ */
+export function matchesUnsandboxedCommandHead(head: string, entries: readonly string[]): boolean {
+  if (!safeUnsandboxedHead(head)) return false;
+  const expandedHead = expandHome(head);
+  for (const raw of entries) {
+    if (!raw) continue;
+    if (!raw.includes("/")) {
+      if (raw === head && !head.includes("/")) return true;
+    } else if (path.isAbsolute(expandedHead) && expandHome(raw) === expandedHead) {
+      // Path entries must name an exact absolute (or `~`-expanded) path.
+      return true;
+    }
+  }
+  return false;
 }
 
 let parserPromise: Promise<BashParser | undefined> | undefined;
@@ -710,9 +789,9 @@ async function initParser(): Promise<BashParser | undefined> {
     const parser = new Parser();
     parser.setLanguage(lang);
     return {
-      parse: (command: string) => {
+      parseTree: (command: string) => {
         const tree = parser.parse(command);
-        return tree ? extractCommands(tree.rootNode as unknown as SyntaxNodeLike) : [];
+        return tree ? (tree.rootNode as unknown as SyntaxNodeLike) : undefined;
       },
     };
   } catch {
@@ -733,6 +812,11 @@ export interface BashAnalysis {
   outsideReason: string | undefined;
   /** True when tree-sitter was unavailable and the regex heuristic was used. */
   usedFallback: boolean;
+  /**
+   * True only when the line is a single simple command whose head exactly
+   * matches `sandbox.unsandboxedCommands` (never in the heuristic fallback).
+   */
+  configuredUnsandboxed: boolean;
 }
 
 /**
@@ -744,23 +828,38 @@ export async function analyzeBash(
   root: string,
   alsoInside: readonly string[] = [],
   opts: PathCheckOptions = {},
+  unsandboxedCommands: readonly string[] = [],
 ): Promise<BashAnalysis> {
   const parser = await getTreeSitterParser();
   if (parser) {
     try {
+      const parseCommands = (script: string): BashCommand[] => {
+        const tree = parser.parseTree(script);
+        return tree ? extractCommands(tree) : [];
+      };
+      const tree = parser.parseTree(command);
       // Expand shell scripts so `bash -c 'sudo …'`, `eval`, and heredocs
       // expose their inner commands to privilege/escape detection and policy
       // matching alike; attach policy aliases for wrapper/path heads.
-      const commands = expandShellCommands((s) => parser.parse(s), parser.parse(command)).map((c) => {
+      const commands = expandShellCommands(parseCommands, tree ? extractCommands(tree) : []).map((c) => {
         const aliases = policyAliases(c);
         const raw = [c.name, ...c.args, ...redirectTargets(c)];
         const pathTokens = [...new Set(raw.map(normalizeBashToken).filter((t) => !raw.includes(t)))];
         return { ...c, ...(aliases.length ? { aliases } : {}), ...(pathTokens.length ? { pathTokens } : {}) };
       });
-      return { commands, outsideReason: outsideReasonFromCommands(commands, root, alsoInside, opts), usedFallback: false };
+      const configuredUnsandboxed =
+        unsandboxedCommands.length > 0 && tree
+          ? matchesUnsandboxedCommandHead(simpleCommandHead(tree) ?? "", unsandboxedCommands)
+          : false;
+      return {
+        commands,
+        outsideReason: outsideReasonFromCommands(commands, root, alsoInside, opts),
+        usedFallback: false,
+        configuredUnsandboxed,
+      };
     } catch {
       // parse failure → fall through to the heuristic
     }
   }
-  return { commands: [], outsideReason: bashConfirmReason(command, root, alsoInside, opts), usedFallback: true };
+  return { commands: [], outsideReason: bashConfirmReason(command, root, alsoInside, opts), usedFallback: true, configuredUnsandboxed: false };
 }

@@ -27,6 +27,7 @@ Only bash is sandboxed. The file tools are policy-gated
 - [Placeholders and masked dotfiles](#placeholders-and-masked-dotfiles)
 - [Git worktrees and submodules](#git-worktrees-and-submodules)
 - [Inside roots](#inside-roots)
+- [Unsandboxed commands](#unsandboxed-commands)
 - [Unix sockets](#unix-sockets)
 - [Local binding](#local-binding)
 - [Strict home](#strict-home)
@@ -57,6 +58,7 @@ what a project config may do with the key
 | `network.allowedDomains` | string[] | package registries and GitHub | Hosts bash may reach. `*.example.com` wildcards and an optional `:port` suffix are accepted. Absent means no filtering ([network.md](network.md)) | may remove entries |
 | `network.deniedDomains` | string[] | `[]` | Hosts always refused, even when the network is open for the session | may add entries |
 | `insideRoots` | string[] | `[]` | Roots the bash escape heuristic treats as inside, for remote paths named in `ssh` commands and the like ([Inside roots](#inside-roots)). Bash only; no file-tool or sandbox access | may remove entries |
+| `unsandboxedCommands` | string[] | `[]` | Single simple commands whose command name matches an entry exactly (arguments are allowed) that may run without the OS sandbox, still subject to the normal `bash` policy ([Unsandboxed commands](#unsandboxed-commands)). Global config only; entries run with full user rights | may remove entries |
 | `allowUnixSockets` | string[] | `[]` | macOS only. Unix sockets sandboxed bash may connect to, such as `"$SSH_AUTH_SOCK"` for the ssh-agent ([Unix sockets](#unix-sockets)) | may remove entries |
 | `askOnBlockedHost` | boolean | true | Prompt live when bash tries a host outside the allowlist. `false` denies silently | may set `false` |
 | `allowLocalBinding` | boolean | true | A sandboxed command may listen on local ports and this machine may connect to them while the command runs. On macOS also direct loopback TCP, past the proxy ([Local binding](#local-binding)) | may set `false` |
@@ -339,6 +341,47 @@ as outside the project). Nothing is forwarded to the runtime. Modes with
 
 Literal paths, `~` expands, globs are ignored. Global config only: a project
 may remove entries, never add one. `/sandbox` lists the roots.
+
+## Unsandboxed commands
+
+Some local tools need a resource the OS sandbox refuses, such as a Unix
+socket for a CLI that talks to a background service. Approving a generic
+out-of-project escape is too broad for this, because it also runs arbitrary
+other commands unsandboxed. `sandbox.unsandboxedCommands` lists single
+commands that may run without the OS sandbox:
+
+```jsonc
+"sandbox": {
+  "unsandboxedCommands": ["docker"]
+}
+```
+
+Only a single, simple command whose command name matches an entry exactly
+qualifies; command-line arguments are allowed, and the match is on the
+command head only. Entries without `/` match only a bare command name with no
+path separator, so `./docker`, `/tmp/docker` and a path-spoofed copy do not
+match. Entries with `/` match that exact absolute or `~`-expanded head path. Any
+chain (`&&`, `||`, `;`), pipe, subshell, command or process substitution,
+backtick, heredoc, redirection, leading `NAME=value` assignment, glob,
+variable in the head, or unknown/unparseable line makes the command
+ineligible. The head is matched exactly: `env docker` matches `env`, not
+`docker`. Any listed command is allowed, whether it is a compiled program or
+an interpreted program (`sh`, `bash`, `python3`, `node`, ...).
+
+This bypasses only the OS sandbox. The normal `bash` policy applies first:
+`deny` blocks the command, `ask` prompts as a normal policy ask (and runs it
+unsandboxed once approved), and `allow` lets the matched command run
+unsandboxed without the generic escape or sandbox-unavailable prompt. A
+chain containing an approved command plus anything else does not inherit the
+bypass.
+
+The security trade-off is deliberate: every listed entry runs with your full
+user rights, outside every sandbox boundary (filesystem, network and kernel
+restrictions). List only exact commands you trust for that, and never anything
+the sandbox can write to or replace: a writable program is a way to turn the
+entry into arbitrary commands. A shell, interpreter or wrapper entry lets it
+run other commands unsandboxed. The list is global config only; a project
+config may remove entries, never add one. `/sandbox` lists the entries.
 
 ## Unix sockets
 
