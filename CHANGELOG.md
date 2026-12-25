@@ -6,6 +6,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Configurable scratch directory path.** Global config `scratch.dir` accepts
+  either a fixed path (e.g. `~/.cache/tmp/pi-scratch`) or a template containing
+  `{sessionId}` (e.g. `~/.cache/tmp/pi-{sessionId}`), expanding `~`/`$HOME` and
+  the sanitized session id. Global only; a project config cannot set or widen
+  it. Invalid values (relative paths, `..` traversal) warn and fall back to the
+  platform default. Precedence: `PI_PERMISSION_TMPDIR` > `scratch.dir` >
+  default. Custom paths are not chmodded to `1777`, and stale sweeping only
+  removes template-matching folders carrying the extension's marker file so
+  unrelated sibling directories stay untouched (a fixed path is not swept).
+
 ### Changed
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`
   2.7.2 and that this fork's versions from 2.8.0 onward do not track upstream
@@ -16,6 +27,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `.gitattributes`); their entries wait for the next code release, and the
   workflow plans outside the protected `npm-release` environment so these
   pushes finish without an approval prompt.
+
+### Fixed
+- macOS-only `/private` and `/private/tmp` paths are no longer treated as
+  unblockable system paths or runtime in-bounds temp paths on Linux: on Linux
+  `/private/tmp` can be session-blocked, and `/private/tmp/claude` is not
+  treated as an in-bounds runtime temp directory.
 
 ## [2.8.0]
 

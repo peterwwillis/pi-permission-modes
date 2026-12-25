@@ -113,23 +113,111 @@ allowlist there. The sandboxed process has no other route out.
 
 ## Scratch directory
 
-Every session gets its own scratch directory: `/tmp/pi/<session-id>/` on
-Linux and macOS, `<os.tmpdir()>/pi/<session-id>/` on Windows. Override the
-base with `PI_PERMISSION_TMPDIR` (for a `noexec` `/tmp`, for example).
+Every session gets one scratch directory. The exact path comes from the first
+source that is set:
 
-The awareness section names it, and `TMPDIR` points there inside bash
-(sandboxed and unsandboxed runs). It is always sandbox-writable and
-in-bounds, even if a config drops `/tmp/pi` from `allowWrite`. `/sandbox`
-shows the path.
+1. `PI_PERMISSION_TMPDIR` (environment variable). This keeps its original
+   meaning: it is a base directory, and the sanitized session id is always
+   appended as a child directory. `PI_PERMISSION_TMPDIR=/var/scratch` gives
+   `/var/scratch/<session-id>`. It does not expand `{sessionId}`: a literal
+   `{sessionId}` in the value stays in the path before the appended session
+   id. The value is resolved to an absolute path.
+2. `scratch.dir` in the global config
+   (`~/.pi/agent/permission-mode/permission-mode.json`):
+   - Without `{sessionId}`: a fixed path, used exactly as written, with no
+     session id appended. `~/some/path` gives `/home/<user>/some/path`, and
+     every session uses that same directory.
+   - With `{sessionId}`: a template. The token is replaced by the sanitized
+     session id, and no other subdirectory is added.
+     `~/some/path/sess-{sessionId}` gives
+     `/home/<user>/some/path/sess-<session-id>`.
+   - Leading `~` and `$HOME` expand. The value must be absolute (or start
+     with `~` / `$HOME`) and contain no `..` traversal; an invalid value
+     warns and falls back to the next source (the platform default).
+3. The platform default, which is a base directory with the session id
+   appended:
+   - Linux and macOS: `/tmp/pi/<session-id>` (on macOS `/tmp` resolves to
+     `/private/tmp`; both spellings are handled).
+   - Windows: `<os.tmpdir()>\pi\<session-id>`, normally
+     `%TEMP%\pi\<session-id>`.
 
-All sessions on the host share the `/tmp/pi` base (sticky and world-writable
-like `/tmp`; each session folder is `0700`). Nothing is deleted at shutdown:
-`/reload` and resume find their files again. At every session start, sibling
-folders untouched for 7 days are removed (directories only; files and
-symlinks are never touched).
+The `<session-id>` is the safe folder name from `scratchDirName()`: the pi
+session id with characters outside `A-Za-z0-9._-` replaced by `_`, leading
+dots and underscores removed, or a pid-time name when the session has no id.
+A resumed session therefore finds its earlier files.
 
-Plan mode's read-only bash cannot write there, so the pointer is not
-advertised in Plan mode.
+A project `.pi/permission-mode.json` cannot set `scratch`.
+
+### Creation, permissions and sweep
+
+The directory is created at session start with mode `0700`; missing parent
+directories are created too. If the directory already exists as a real
+directory owned by you (for example a resumed session or a previous run), it
+is reused: its existing files are kept, its mode is set to `0700`, the marker
+is written, and its mtime is refreshed. A fixed `scratch.dir` that already
+exists is handled the same way.
+
+A symlink, a regular file, or a directory owned by another user is refused
+rather than used or followed; a symlink in place of the parent base is
+refused too. If creation fails, the session runs without a scratch directory
+(with a warning), `TMPDIR` is not pointed at one, background shells are
+unavailable, and there is no fallback to another path.
+
+Pi session ids are timestamp plus a random UUID, not sequential, so another
+user cannot practically guess an active session's directory name. If another
+local user does pre-create the directory name, that only makes creation fail
+for that session: their directory is not used. The sanitized session id is
+not a secret; it is only a folder name.
+
+With the default `/tmp/pi` base, all sessions on the host share the base,
+which is created sticky and world-writable (`1777`) like `/tmp`. The default
+Windows base is created normally. A custom `scratch.dir` or
+`PI_PERMISSION_TMPDIR` path is not chmodded to `1777`: its parent keeps the
+mode it already had.
+
+Each created directory gets a hidden marker file,
+`.pi-permission-modes-scratch` (mode `0600`), used by the safe sweep below.
+The directory's modification time is refreshed at every session start, so an
+active session is not swept by another session. Nothing is deleted at
+shutdown: `/reload` and resume find their files again.
+
+At every session start, stale directories untouched for 7 days are removed
+(directories only; files and symlinks are never touched), with the current
+session directory kept:
+
+- Default `/tmp/pi` base: stale sibling directories under the base are
+  removed.
+- `PI_PERMISSION_TMPDIR`: keeps its original base-directory behavior; stale
+  sibling directories under that base are removed. Do not point it at a
+  directory that contains unrelated directories you want to keep.
+- `scratch.dir` with `{sessionId}`: only sibling directories whose name
+  matches the template's basename pattern and that contain the
+  `.pi-permission-modes-scratch` marker are removed. Unrelated directories in
+  that parent stay untouched. If `{sessionId}` is in a parent path segment,
+  the parent varies per session and no sweep is done.
+- `scratch.dir` fixed path: no sweep is done.
+
+### What uses the scratch directory
+
+- The awareness prompt names the exact path in sandboxed modes that allow
+  writes, in unsandboxed modes (YOLO), and when the sandbox is unavailable. It
+  is not advertised in read-only Plan mode, even though the directory itself
+  stays writable there.
+- `TMPDIR` inside bash points at the exact directory, for both sandboxed and
+  unsandboxed commands. On Windows `TEMP` and `TMP` point there too. The
+  sandbox runtime receives the path through `CLAUDE_CODE_TMPDIR` and
+  `CLAUDE_TMPDIR`.
+- The directory is appended to the active mode's `allowWrite` and counts as
+  in-bounds for the prompt layer, even if a config removes `/tmp/pi` from
+  `allowWrite`. No shared base directory is implicitly added: only the exact
+  session directory is appended. In read-only Plan mode, only that directory
+  stays writable, so `mktemp` and Python `tempfile` still work.
+- `/sandbox` shows `Scratch dir: <path>` (or `(none)` when creation failed).
+- Background shells keep their files under `<scratch>/shells/<id>/`
+  ([shells.md](shells.md#background-shells)). Auto mode writes its verdict log
+  to `<scratch>/verdicts.log` ([auto.md, Auto mode](auto.md#auto-mode)).
+  On Linux, `inbound.cjs` is written once per session under the scratch
+  directory for background-shell port relaying.
 
 ## Temp directories per platform
 
@@ -144,10 +232,13 @@ sandbox (the kernel denies the write, no prompt). Add `/tmp` to the mode's
 everything else on the host (and set `acknowledgeDefaults` so the
 outdated-default warning stays quiet).
 
-On Windows the scratch base is `%TEMP%\pi`, and `TMPDIR`, `TEMP` and `TMP`
-inside sandboxed bash all point at the session's scratch directory. The
-`/tmp/pi` entry of the stock `allowWrite` has no effect there. The sandbox
-account's own `%TEMP%` is unrelated and invisible to you.
+On Windows the default scratch base is `%TEMP%\pi`, so the default session
+scratch directory is `%TEMP%\pi\<session-id>`; a `PI_PERMISSION_TMPDIR` or
+`scratch.dir` override takes effect there as described above. `TMPDIR`,
+`TEMP` and `TMP` inside sandboxed bash all point at the resolved session
+scratch directory; the `/tmp/pi` entry of the stock `allowWrite` has no
+effect there. The sandbox account's own `%TEMP%` is unrelated and invisible
+to you.
 
 ## Linux glob limitation
 

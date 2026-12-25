@@ -938,6 +938,49 @@ test("shells: global settings load, a project may only tighten, wrong types and 
   t.cleanup();
 });
 
+test("scratch: global dir (fixed or template) loads; project cannot set it; invalid values warn and drop", () => {
+  const s = sandbox({
+    global: { scratch: { dir: "~/.cache/tmp/pi-{sessionId}" } },
+    project: { scratch: { dir: "/tmp/project-fixed" } },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.equal(c.scratch?.dir, "~/.cache/tmp/pi-{sessionId}");
+  assert.ok(s.errors.some((e) => /project config cannot set scratch/.test(e)));
+  assert.equal(s.errors.length, 1, s.errors.join("; "));
+  s.cleanup();
+
+  const fixed = sandbox({ global: { scratch: { dir: "~/.cache/tmp/pi-fixed" } } });
+  const loadedFixed = loadModeConfig(fixed.cwd, fixed.agentDir, (m) => fixed.errors.push(m));
+  assert.equal(loadedFixed.scratch?.dir, "~/.cache/tmp/pi-fixed");
+  assert.equal(fixed.errors.length, 0);
+  fixed.cleanup();
+
+  const cases: Array<{ dir: unknown; pattern: RegExp }> = [
+    { dir: ".cache/pi-fixed", pattern: /absolute/ },
+    { dir: "/tmp/../pi-{sessionId}", pattern: /\.\./ },
+    { dir: 5, pattern: /scratch\.dir must be a string/ },
+  ];
+  for (const { dir, pattern } of cases) {
+    const b = sandbox({ global: { scratch: { dir } } });
+    const loaded = loadModeConfig(b.cwd, b.agentDir, (m) => b.errors.push(m));
+    assert.equal(loaded.scratch, undefined);
+    assert.ok(b.errors.some((e) => pattern.test(e)), `${String(dir)}: ${b.errors.join("; ")}`);
+    b.cleanup();
+  }
+
+  const oldKey = sandbox({ global: { scratch: { template: "/x/pi-{sessionId}" } } });
+  const oldLoaded = loadModeConfig(oldKey.cwd, oldKey.agentDir, (m) => oldKey.errors.push(m));
+  assert.equal(oldLoaded.scratch, undefined);
+  assert.ok(oldKey.errors.some((e) => /unknown key scratch\.template/.test(e)));
+  oldKey.cleanup();
+
+  const unknown = sandbox({ global: { scratch: { dir: "/x/pi-{sessionId}", bogus: true } } });
+  const u = loadModeConfig(unknown.cwd, unknown.agentDir, (m) => unknown.errors.push(m));
+  assert.equal(u.scratch?.dir, "/x/pi-{sessionId}");
+  assert.ok(unknown.errors.some((e) => /unknown key scratch\.bogus/.test(e)));
+  unknown.cleanup();
+});
+
 test("sandbox.network: unknown nested keys warn instead of silently doing nothing", () => {
   const s = sandbox({
     global: {

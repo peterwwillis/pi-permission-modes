@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { docRef } from "./docs.ts";
 import type { PlanApprovalConfig } from "./plan-approval.ts";
 import { expandHome } from "./resolve.ts";
+import { scratchDirError } from "./scratch.ts";
 import {
   CLASSIFIER_DEFAULTS,
   type ClassifierConfig,
@@ -48,6 +49,7 @@ import {
   type PermissionKeyBindingConfig,
   type PermissionModeConfig,
   type SandboxProfile,
+  type ScratchConfig,
   SHELL_NOTIFY,
   SHELLS_DEFAULTS,
   type ShellNotify,
@@ -763,6 +765,30 @@ function warnModeContradictions(name: string, mode: ModeDef, onError: OnError): 
   }
 }
 
+/** The top-level `scratch` block: typed fields only, invalid paths warned and dropped. */
+export function sanitizeScratch(raw: unknown, where: string, onError: OnError): ScratchConfig | undefined {
+  if (raw === undefined) return undefined;
+  if (!isPlainObject(raw)) {
+    onError(`permission-mode: ${where}: scratch must be an object; ignoring`);
+    return undefined;
+  }
+  const out: ScratchConfig = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (k === "dir") {
+      if (typeof v !== "string") {
+        onError(`permission-mode: ${where}: scratch.dir must be a string; ignoring`);
+      } else {
+        const invalid = scratchDirError(v);
+        if (invalid) onError(`permission-mode: ${where}: ${invalid}; ignoring`);
+        else out.dir = v.trim();
+      }
+    } else {
+      onError(`permission-mode: ${where}: unknown key scratch.${k}; ignoring`);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeConfig>, onError: OnError): PermissionModeConfig {
   // Raw merge only: `extends` is expanded once per load (see load entry
   // points), so a group redefinition applies to every mode referencing it.
@@ -820,6 +846,7 @@ function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeCon
   if (!hasMode(modes, defaultMode)) defaultMode = cycleOrder[0] ?? base.defaultMode;
   const plan = sanitizePlan(over.plan, onError) ?? base.plan;
   const shells = sanitizeShells(over.shells, "global config", onError) ?? base.shells;
+  const scratch = sanitizeScratch(over.scratch, "global config", onError) ?? base.scratch;
 
   let statusFormat = base.statusFormat;
   if (over.statusFormat !== undefined) {
@@ -840,6 +867,7 @@ function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeCon
     ...(Object.keys(groups).length > 0 ? { groups } : {}),
     ...(plan ? { plan } : {}),
     ...(shells ? { shells } : {}),
+    ...(scratch ? { scratch } : {}),
     ...(statusFormat !== undefined ? { statusFormat } : {}),
     keyBindings,
   };
@@ -1095,6 +1123,9 @@ function applyProject(config: PermissionModeConfig, project: unknown, onError: O
   }
   if (project.plan !== undefined) {
     onError(`permission-mode: project config cannot set plan (approval settings are global); ignoring (see ${docRef("projectConfig")})`);
+  }
+  if (project.scratch !== undefined) {
+    onError(`permission-mode: project config cannot set scratch (scratch directory settings are global); ignoring (see ${docRef("projectConfig")})`);
   }
   if (project.shells !== undefined) {
     const over = sanitizeShells(project.shells, "project config", onError);

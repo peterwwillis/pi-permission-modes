@@ -12,7 +12,6 @@ import {
   isProtectedWrite,
   resolvePlanPath,
   SAFE_OUTSIDE_RE,
-  SANDBOX_RUNTIME_TMP_PATHS,
   bashPathEscapes,
   blockablePath,
   canonicalPath,
@@ -21,6 +20,7 @@ import {
   insideRoots,
   normalizeToolPath,
   sandboxAllowedRoots,
+  sandboxRuntimeTmpPaths,
 } from "./paths.ts";
 
 const ROOT = "/home/proj";
@@ -199,13 +199,17 @@ test("isOutside: extra in-bounds roots (sandbox-writable dirs) are not outside",
 
 test("sandboxAllowedRoots: allowWrite resolved to absolute roots + the runtime temp dir", () => {
   const home = os.homedir();
-  const roots = sandboxAllowedRoots(ROOT, { enabled: true, writable: true, allowWrite: [".", "/tmp", "~/scratch", "build/*"] });
-  assert.deepEqual(roots, [ROOT, "/tmp", `${home}/scratch`, ...SANDBOX_RUNTIME_TMP_PATHS]); // glob entry skipped
+  const roots = sandboxAllowedRoots(ROOT, { enabled: true, writable: true, allowWrite: [".", "/tmp", "~/scratch", "build/*"] }, "linux");
+  assert.deepEqual(roots, [ROOT, "/tmp", `${home}/scratch`, "/tmp/claude"]); // glob entry skipped
   // Non-sandboxing mode: no bounds (allowWrite is meaningless there).
-  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: false, writable: true, allowWrite: ["/tmp"] }), []);
+  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: false, writable: true, allowWrite: ["/tmp"] }, "linux"), []);
   // Read-only sandbox (Plan) keeps its roots: reads there are fine, writes fail in the sandbox as in-project.
-  assert.ok(sandboxAllowedRoots(ROOT, { enabled: true, writable: false, allowWrite: ["/tmp"] }).includes("/tmp"));
-  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: true, writable: true }), SANDBOX_RUNTIME_TMP_PATHS);
+  assert.ok(sandboxAllowedRoots(ROOT, { enabled: true, writable: false, allowWrite: ["/tmp"] }, "linux").includes("/tmp"));
+  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: true, writable: true }, "linux"), ["/tmp/claude"]);
+  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: true, writable: true }, "darwin"), ["/tmp/claude", "/private/tmp/claude"]);
+  assert.deepEqual(sandboxRuntimeTmpPaths("darwin"), ["/tmp/claude", "/private/tmp/claude"]);
+  assert.deepEqual(sandboxRuntimeTmpPaths("linux"), ["/tmp/claude"]);
+  assert.deepEqual(sandboxRuntimeTmpPaths("win32"), ["/tmp/claude"]);
 });
 
 test("bashPathEscapes: an in-project symlink to an outside EXECUTABLE is not an escape (venv python)", () => {
@@ -326,6 +330,16 @@ test("blockablePath: exact files and leaf dirs yes; roots, home, ancestors, deni
   assert.equal(displayPath(path.join(home, "a", "b")), "~/a/b");
   assert.equal(displayPath("/etc/x"), "/etc/x");
   assert.equal(canonicalPath(root, "../x"), path.join(home, "temp", "x"));
+});
+
+test("blockablePath: macOS-only /private paths are not special on Linux", () => {
+  const root = path.join(os.homedir(), "temp", "test");
+  assert.equal(blockablePath(root, "/private/tmp", { platform: "linux" }), "/private/tmp");
+  assert.equal(blockablePath(root, "/private/tmp/secret.txt", { platform: "linux" }), "/private/tmp/secret.txt");
+  assert.equal(blockablePath(root, "/private", { platform: "linux" }), undefined); // direct child of /
+  assert.equal(blockablePath(root, "/private/tmp", { platform: "darwin" }), undefined);
+  assert.equal(blockablePath(root, "/private/tmp/secret.txt", { platform: "darwin" }), "/private/tmp/secret.txt");
+  assert.equal(blockablePath(root, "/private", { platform: "darwin" }), undefined);
 });
 
 const hasGit = (() => {

@@ -162,7 +162,12 @@ export function canonicalPath(root: string, p: string): string {
 }
 
 /** Top-level locations a session block must never cover (masking them would break the machine or the project). */
-const UNBLOCKABLE = ["/", "/tmp", "/private", "/private/tmp", "/usr", "/etc", "/var", "/opt", "/home", "/Users", "/bin", "/sbin", "/lib", "/lib64", "/dev", "/proc", "/sys", "/run"];
+const BASE_UNBLOCKABLE = ["/", "/tmp", "/usr", "/etc", "/var", "/opt", "/home", "/Users", "/bin", "/sbin", "/lib", "/lib64", "/dev", "/proc", "/sys", "/run"];
+/** macOS canonicalizes /tmp to /private/tmp, so both spellings are system paths there only. */
+const DARWIN_UNBLOCKABLE = ["/private", "/private/tmp"];
+
+const unblockablePaths = (platform: NodeJS.Platform): readonly string[] =>
+  platform === "darwin" ? [...BASE_UNBLOCKABLE, ...DARWIN_UNBLOCKABLE] : BASE_UNBLOCKABLE;
 
 /** Trees whose every entry is off limits for a session block (the shell, the runtime helpers, libc live here). */
 const SYSTEM_TREES = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"];
@@ -185,11 +190,14 @@ export function blockablePath(
     allowRead?: readonly string[];
     /** Directories the sandbox itself needs (runtime package, node, command files): never blockable, nor anything under or above them. */
     protectedDirs?: readonly string[];
+    /** Platform for macOS-only system paths (defaults to the running platform). */
+    platform?: NodeJS.Platform;
   } = {},
 ): string | undefined {
   const target = canonicalPath(root, p);
   const home = canonicalize(os.homedir());
-  if (target === home || UNBLOCKABLE.some((u) => target === u || target === canonicalize(u))) return undefined;
+  const platform = opts.platform ?? process.platform;
+  if (target === home || unblockablePaths(platform).some((u) => target === u || target === canonicalize(u))) return undefined;
   if (path.dirname(target) === path.parse(target).root) return undefined; // a direct child of "/"
   // System binaries and libraries: masking any of them breaks every sandboxed command.
   if (SYSTEM_TREES.some((u) => relInside(path.relative(canonicalize(u), target)))) return undefined;
@@ -226,9 +234,12 @@ export function displayPath(p: string): string {
  * profile's `allowWrite` (it also points TMPDIR there inside sandboxed
  * commands; macOS canonicalizes /tmp to /private/tmp). Its other built-ins
  * (~/.npm/_logs, ~/.claude/debug) stay prompt-gated — nothing targets them
- * deliberately.
+ * deliberately. The /private spelling exists only on macOS: on Linux
+ * /private/tmp is ordinary user data, not a runtime temp dir.
  */
-export const SANDBOX_RUNTIME_TMP_PATHS = ["/tmp/claude", "/private/tmp/claude"];
+export function sandboxRuntimeTmpPaths(platform: NodeJS.Platform = process.platform): string[] {
+  return platform === "darwin" ? ["/tmp/claude", "/private/tmp/claude"] : ["/tmp/claude"];
+}
 
 /**
  * The directories a sandboxed mode lets bash write to, as absolute paths: the
@@ -242,10 +253,10 @@ export const SANDBOX_RUNTIME_TMP_PATHS = ["/tmp/claude", "/private/tmp/claude"];
  * `writable:false` (Plan) still counts — reads there are fine and the sandbox
  * blocks writes itself, exactly as it does in-project.
  */
-export function sandboxAllowedRoots(root: string, profile: SandboxProfile): string[] {
+export function sandboxAllowedRoots(root: string, profile: SandboxProfile, platform: NodeJS.Platform = process.platform): string[] {
   if (!profile.enabled) return [];
   const out: string[] = [];
-  for (const raw of [...(profile.allowWrite ?? []), ...SANDBOX_RUNTIME_TMP_PATHS]) {
+  for (const raw of [...(profile.allowWrite ?? []), ...sandboxRuntimeTmpPaths(platform)]) {
     if (/[*?[\]{}]/.test(raw)) continue;
     const abs = path.resolve(root, expandHome(raw));
     if (!out.includes(abs)) out.push(abs);

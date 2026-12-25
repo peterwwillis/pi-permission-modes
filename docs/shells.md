@@ -98,9 +98,8 @@ shell, its exit code, its runtime and the last ten lines of output.
 | `/shells logs <id> [lines]` | Print the last lines of a shell's log |
 | `/shells clean` | Remove the folders of finished shells |
 
-The footer shows `Shells: N` while any shell runs.
-
-Each shell keeps its files under the session's scratch directory
+The footer shows `Shells: N` while any shell runs. Each shell keeps its
+files under the exact session scratch directory resolved for this session
 ([sandbox.md, Scratch directory](sandbox.md#scratch-directory)):
 `shells/<id>/output.log`, `violations.log`, `meta.json`. A resumed session
 lists the shells of the earlier process as ended; nothing is re-attached.

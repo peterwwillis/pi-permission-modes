@@ -23,6 +23,7 @@ import path from "node:path";
 import test from "node:test";
 import { readAuditState } from "./config-audit.ts";
 import { docsDir } from "./docs.ts";
+import { SCRATCH_MARKER } from "./scratch.ts";
 
 type SetupExtension = (pi: unknown) => Promise<void>;
 
@@ -612,6 +613,59 @@ test("session scratch dir: created per session, TMPDIR, in-bounds, advertised, s
     if (prev === undefined) delete process.env.PI_PERMISSION_TMPDIR;
     else process.env.PI_PERMISSION_TMPDIR = prev;
     rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("session scratch dir: global scratch.dir template applies when env is unset; safe template sweep", { skip }, async () => {
+  const outer = mkdtempSync(path.join(tmpdir(), "perm-scratch-template-e2e-"));
+  const parent = path.join(outer, "tmp");
+  mkdirSync(parent);
+  const template = path.join(parent, "pi-{sessionId}");
+  const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const stale = path.join(parent, "pi-old-session");
+  const unmarked = path.join(parent, "pi-old-unmarked");
+  const unrelated = path.join(parent, "user-data");
+  for (const p of [stale, unmarked, unrelated]) mkdirSync(p);
+  writeFileSync(path.join(stale, SCRATCH_MARKER), "marker");
+  writeFileSync(path.join(unrelated, SCRATCH_MARKER), "marker"); // even marked, the name does not match the template
+  writeFileSync(path.join(unrelated, "keep.txt"), "keep");
+  for (const p of [stale, unmarked, unrelated]) utimesSync(p, old, old);
+  const h = await setup({ globalConfig: { scratch: { dir: template } } });
+  try {
+    delete process.env.PI_PERMISSION_TMPDIR; // env unset -> config dir wins
+    await h.pi.emit("session_start", {}, h.ctx);
+    const dir = path.join(parent, "pi-sess-test");
+    assert.ok(existsSync(dir), "exact template expansion, no extra subdirectory");
+    assert.equal(process.env.CLAUDE_TMPDIR, dir);
+    assert.ok(existsSync(path.join(dir, SCRATCH_MARKER)));
+    assert.ok(!existsSync(stale), "stale marked template sibling swept");
+    assert.ok(existsSync(unmarked), "unmarked template-matching dir untouched");
+    assert.ok(existsSync(unrelated), "unrelated sibling untouched");
+    assert.ok(existsSync(path.join(unrelated, "keep.txt")));
+    const res = await startPrompt(h);
+    assert.ok(res.systemPrompt.includes(dir));
+  } finally {
+    h.cleanup();
+    rmSync(outer, { recursive: true, force: true });
+  }
+});
+
+test("session scratch dir: global scratch.dir fixed path applies when env is unset", { skip }, async () => {
+  const outer = mkdtempSync(path.join(tmpdir(), "perm-scratch-fixed-e2e-"));
+  const fixed = path.join(outer, "fixed-scratch");
+  const h = await setup({ globalConfig: { scratch: { dir: fixed } } });
+  try {
+    delete process.env.PI_PERMISSION_TMPDIR; // env unset -> config dir wins
+    await h.pi.emit("session_start", {}, h.ctx);
+    assert.ok(existsSync(fixed), "fixed dir created at the exact path");
+    assert.equal(process.env.CLAUDE_TMPDIR, fixed);
+    assert.ok(existsSync(path.join(fixed, SCRATCH_MARKER)));
+    assert.ok(!existsSync(path.join(fixed, "sess-test")), "fixed path is not used as a base");
+    const res = await startPrompt(h);
+    assert.ok(res.systemPrompt.includes(fixed));
+  } finally {
+    h.cleanup();
+    rmSync(outer, { recursive: true, force: true });
   }
 });
 
