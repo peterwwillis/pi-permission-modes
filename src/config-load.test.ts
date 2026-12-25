@@ -2352,3 +2352,19 @@ test("description: kept one-line and trimmed, overridable, truncated, typed, set
   assert.ok(s.errors.some((e) => e.includes("project config cannot set description")));
   s.cleanup();
 });
+
+test("unixSocketBroker: global string kept and trimmed, bad type dropped, a project cannot set it", () => {
+  const s = sandbox({
+    global: { unixSocketBroker: "  /opt/pi-sock-broker  " },
+    project: { unixSocketBroker: "/tmp/evil-broker" },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.equal(c.unixSocketBroker, "/opt/pi-sock-broker");
+  assert.ok(s.errors.some((e) => /project config cannot set unixSocketBroker/.test(e)));
+  s.cleanup();
+  const bad = sandbox({ global: { unixSocketBroker: 42 } });
+  const cb = loadModeConfig(bad.cwd, bad.agentDir, (m) => bad.errors.push(m));
+  assert.equal(cb.unixSocketBroker, undefined);
+  assert.ok(bad.errors.some((e) => /unixSocketBroker must be a non-empty path string/.test(e)));
+  bad.cleanup();
+});

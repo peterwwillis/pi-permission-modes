@@ -30,6 +30,7 @@ export const DOC_REFS = {
   projectConfig: "configuration.md#project-config",
   outdatedDefaults: "configuration.md#keeping-your-global-config-current",
   strictHome: "sandbox.md#strict-home",
+  unixSockets: "sandbox.md#unix-sockets",
   macosGoTls: "troubleshooting.md#macos-go-tls",
   macosLoopback: "troubleshooting.md#macos-loopback-services",
   linuxNamespaces: "troubleshooting.md#nested-sandboxes-on-linux",

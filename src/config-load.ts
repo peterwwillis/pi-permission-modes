@@ -263,6 +263,10 @@ export interface SandboxConfig {
   enableWeakerNetworkIsolation?: boolean;
   /** Linux: let a sandboxed command create user and mount namespaces of its own. */
   allowNestedUserNamespaces?: boolean;
+  /** Linux: our broker executable as the bwrap wrapper (supervisor role). */
+  bwrapPath?: string;
+  /** Linux: our broker executable as the seccomp helper (loader role via argv0). */
+  seccomp?: { applyPath?: string; argv0?: string };
 }
 
 /**
@@ -870,6 +874,15 @@ function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeCon
     else onError("permission-mode: keyBindings must be an object; ignoring");
   }
 
+  let unixSocketBroker = base.unixSocketBroker;
+  if (over.unixSocketBroker !== undefined) {
+    if (typeof over.unixSocketBroker === "string" && over.unixSocketBroker.trim()) {
+      unixSocketBroker = over.unixSocketBroker.trim();
+    } else {
+      onError("permission-mode: unixSocketBroker must be a non-empty path string; ignoring");
+    }
+  }
+
   return {
     defaultMode,
     cycleOrder,
@@ -880,6 +893,7 @@ function mergeGlobal(base: PermissionModeConfig, over: Partial<PermissionModeCon
     ...(scratch ? { scratch } : {}),
     ...(statusFormat !== undefined ? { statusFormat } : {}),
     keyBindings,
+    ...(unixSocketBroker !== undefined ? { unixSocketBroker } : {}),
   };
 }
 
@@ -1143,6 +1157,9 @@ function applyProject(config: PermissionModeConfig, project: unknown, onError: O
   if (project.shells !== undefined) {
     const over = sanitizeShells(project.shells, "project config", onError);
     if (over) config.shells = tightenShells(config.shells, over, onError);
+  }
+  if (project.unixSocketBroker !== undefined) {
+    onError(`permission-mode: project config cannot set unixSocketBroker (global only); ignoring (see ${docRef("projectConfig")})`);
   }
   if ((project as { groups?: unknown }).groups !== undefined) {
     onError("permission-mode: project config cannot define groups; ignoring");

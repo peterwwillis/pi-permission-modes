@@ -334,6 +334,9 @@ test("allowUnixSockets with $SSH_AUTH_SOCK on macOS: the agent line replaces 'SS
   assert.doesNotMatch(linux, /ssh-agent socket is open/);
   const other = sandboxAwarenessPrompt(mode({}, { allowUnixSockets: ["/tmp/x.sock"] }), { active: true, platform: "darwin" })!;
   assert.match(other, /SSH keys are unreadable/);
+  const linuxBroker = sandboxAwarenessPrompt(agent, { active: true, platform: "linux", linuxBroker: true })!;
+  assert.match(linuxBroker, /ssh-agent socket is open/);
+  assert.doesNotMatch(linuxBroker, /SSH keys are unreadable/);
 });
 
 test("classifier: the prompt flow bullet says the mode judges the asks itself and that a refusal is final", () => {

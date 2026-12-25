@@ -16,6 +16,7 @@ import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import { docRef } from "./docs.ts";
 import { withGitHubTokenHelper } from "./git-auth.ts";
 import { type SandboxConfig, profileToConfig, readOnlyOverride } from "./config-load.ts";
+import { BROKER_ARGV0, linuxBrokerEnv, resolveLinuxBroker, type LinuxBroker } from "./sock-broker.ts";
 import { backgroundStdio } from "./shells/shells.ts";
 import { gitDirsOf } from "./paths.ts";
 import { expandHome } from "./resolve.ts";
@@ -340,6 +341,8 @@ export function createSandboxedBashOps(
     onShell?: () => () => void;
     /** Linux: foreground commands reach the ports background shells expose. */
     inbound?: InboundHooks;
+    /** Linux broker: per-command env read by the supervisor, stripped before bwrap. */
+    brokerEnv?: Record<string, string>;
   } = {},
 ): SandboxedBashOps {
   return {
@@ -376,7 +379,7 @@ export function createSandboxedBashOps(
         // signal reaches the whole process group.
         const child = spawn("bash", ["-c", wrapped], {
           cwd,
-          env: withGitHubTokenHelper(opts.env ?? process.env),
+          env: { ...withGitHubTokenHelper(opts.env ?? process.env), ...(runOpts.brokerEnv ?? {}) },
           detached: true,
           stdio: opts.ipc ? ["ignore", opts.logFd, opts.logFd, "ipc"] : ["ignore", opts.logFd, opts.logFd],
         });
@@ -431,7 +434,7 @@ export function createSandboxedBashOps(
         const head = new StderrHead();
         const child = spawn("bash", ["-c", wrapped], {
           cwd,
-          env: withGitHubTokenHelper(env ?? process.env),
+          env: { ...withGitHubTokenHelper(env ?? process.env), ...(runOpts.brokerEnv ?? {}) },
           detached: true,
           stdio: inboundPorts.length > 0 ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
         });
@@ -770,6 +773,7 @@ export interface AdoptedRuntime {
   win?: WindowsBackend;
   extras: RuntimeExtras | undefined;
   dependencyWarnings: string[];
+  broker?: LinuxBroker;
 }
 
 export interface InitOptions {
@@ -805,6 +809,8 @@ export interface InitOptions {
   adopt?: AdoptedRuntime;
   /** With `adopt`: how many background shells still run under the adopted runtime (they belong to the caller's ShellManager). */
   adoptedShells?: () => number;
+  /** Global config: replace the bundled Linux Unix socket broker executable. */
+  unixSocketBroker?: string;
   /** Windows backend hooks (injected in tests). */
   windows?: WindowsHooks;
   /**
@@ -977,6 +983,19 @@ export class SandboxController {
   dependencyWarnings: string[] = [];
   /** Runtime-level additions for the current project (see RuntimeExtras), set by init. */
   extras: RuntimeExtras | undefined;
+  /** Linux Unix socket broker (supervisor + loader executable), when available. */
+  private linuxBroker: LinuxBroker | undefined;
+  private linuxBrokerReason: string | undefined;
+  private warnedSocketDrops = new Set<string>();
+  private warnedBrokerUnavailable = false;
+
+  get linuxBrokerPath(): string | undefined {
+    return this.linuxBroker?.path;
+  }
+
+  get linuxBrokerUnavailableReason(): string | undefined {
+    return this.linuxBrokerReason;
+  }
 
   /** The active runtime, or null when unavailable. */
   get sandboxManager(): SandboxManagerType | null {
@@ -1103,7 +1122,32 @@ export class SandboxController {
       onRun: () => this.runStarted(),
       onShell: () => this.shellStarted(),
       inbound: this.inbound,
+      brokerEnv: this.brokerEnvFor(opts),
     });
+  }
+
+  /** The per-command env the Linux broker supervisor reads, or undefined when inactive. */
+  private brokerEnvFor(opts: BashOpsOptions): Record<string, string> | undefined {
+    if (!this.linuxBroker || !this.profile) return undefined;
+    const { env, dropped } = linuxBrokerEnv({
+      profile: this.profile,
+      broker: this.linuxBroker,
+      cwd: this.cwd,
+      networkFiltered: networkFiltered(this.profile),
+      extrasAllowWrite: this.extras?.allowWrite,
+      keepWritable: this.keepWritable,
+      tmpdir: opts.tmpdir,
+    });
+    for (const d of dropped) {
+      if (this.warnedSocketDrops.has(d)) continue;
+      this.warnedSocketDrops.add(d);
+      if (this.hasUI) {
+        this.notifyFn(
+          `permission-mode: ignoring allowUnixSockets entry ${d}: it is inside a sandbox-writable directory, so the sandbox could replace it (see ${docRef("unixSockets")})`,
+        );
+      }
+    }
+    return env;
   }
 
   /** Linux: set by the extension once background shells exist; foreground commands then reach the exposed ports (src/shells/relay.ts). */
@@ -1194,6 +1238,10 @@ export class SandboxController {
     this.win = undefined;
     this.appliedKey = undefined;
     this.dependencyWarnings = [];
+    this.linuxBroker = undefined;
+    this.linuxBrokerReason = undefined;
+    this.warnedSocketDrops.clear();
+    this.warnedBrokerUnavailable = false;
     this.extras = runtimeExtrasFor(cwd, undefined, platform, platform === "linux" ? path.dirname(process.execPath) : undefined);
     this.hasUI = hasUI;
     this.notifyFn = notify;
@@ -1227,6 +1275,7 @@ export class SandboxController {
       this.appliedCfg = a.appliedCfg;
       this.runtimeInitialized = true;
       this.ready = true;
+      this.linuxBroker = a.broker;
       this.adoptedShells = opts.adoptedShells;
       // No cycling to wait for at a session start: apply (or hold) at once.
       const delay = this.switchDelayMs;
@@ -1300,6 +1349,26 @@ export class SandboxController {
       notify(
         `permission-mode: git worktree/submodule detected; sandboxed bash may write its git dirs (${this.extras.allowWrite.join(", ")}), hooks and config excluded`,
       );
+    }
+
+    if (platform === "linux") {
+      const resolved = resolveLinuxBroker({ override: opts.unixSocketBroker });
+      if (resolved.ok) {
+        this.linuxBroker = resolved.broker;
+        this.linuxBrokerReason = undefined;
+        const dir = path.dirname(resolved.broker.path);
+        const allowRead = [...new Set([...(this.extras?.allowRead ?? []), dir])];
+        if (this.extras) this.extras = { ...this.extras, allowRead };
+      } else {
+        this.linuxBrokerReason = resolved.reason;
+        const wants = (profile.allowUnixSockets?.length ?? 0) > 0 || !!opts.unixSocketBroker;
+        if (hasUI && wants && !this.warnedBrokerUnavailable) {
+          this.warnedBrokerUnavailable = true;
+          notify(
+            `permission-mode: Linux Unix socket broker unavailable (${resolved.reason}); allowUnixSockets has no effect here (see ${docRef("unixSockets")})`,
+          );
+        }
+      }
     }
 
     await this.applyProfile(profile);
@@ -1684,6 +1753,19 @@ export class SandboxController {
 
     const win = this.win;
     const { cfg, key, grants, exclusionReads, costly, writeConflicts } = this.computeConfig(profile);
+    if (
+      !win &&
+      (this.lastInit?.platform ?? process.platform) === "linux" &&
+      !this.linuxBroker &&
+      (profile.allowUnixSockets?.length ?? 0) > 0 &&
+      this.hasUI &&
+      !this.warnedBrokerUnavailable
+    ) {
+      this.warnedBrokerUnavailable = true;
+      this.notifyFn(
+        `permission-mode: Linux Unix socket broker unavailable (${this.linuxBrokerReason ?? "not available on this system"}); allowUnixSockets has no effect here (see ${docRef("unixSockets")})`,
+      );
+    }
     if (win) {
       if (writeConflicts.length > 0) {
         // A write root that is, holds or lies inside a protected store, or
@@ -1868,6 +1950,13 @@ export class SandboxController {
   } {
     const win = this.win;
     let cfg = withRuntimeExtras(profileToConfig(profile), this.extras);
+    if (this.linuxBroker) {
+      cfg = {
+        ...cfg,
+        bwrapPath: this.linuxBroker.path,
+        seccomp: { applyPath: this.linuxBroker.path, argv0: BROKER_ARGV0 },
+      };
+    }
     // Windows cannot change grants per command (only per-exec denies), so a
     // read-only mode (Plan) is applied here: the session runs without project
     // writes until the next mode switch re-initializes.
@@ -1970,6 +2059,7 @@ export class SandboxController {
       win: this.win,
       extras: this.extras,
       dependencyWarnings: this.dependencyWarnings,
+      broker: this.linuxBroker,
     };
     this.runtimeInitialized = false;
     this.ready = false;

@@ -34,6 +34,7 @@
   "files": [
     "src/",
     "!src/**/*.test.ts",
+    "bin/",
     "schemas/",
     "docs/",
     "permission-mode.defaults.json",
@@ -46,6 +47,7 @@
   ],
   "scripts": {
     "postinstall": "echo 'permission-mode: dependencies installed.'",
+    "build:broker": "bash native/pi-sock-broker/build.sh",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },

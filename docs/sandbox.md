@@ -59,7 +59,7 @@ what a project config may do with the key
 | `network.deniedDomains` | string[] | `[]` | Hosts always refused, even when the network is open for the session | may add entries |
 | `insideRoots` | string[] | `[]` | Roots the bash escape heuristic treats as inside, for remote paths named in `ssh` commands and the like ([Inside roots](#inside-roots)). Bash only; no file-tool or sandbox access | may remove entries |
 | `unsandboxedCommands` | string[] | `[]` | Single simple commands whose command name matches an entry exactly (arguments are allowed) that may run without the OS sandbox, still subject to the normal `bash` policy ([Unsandboxed commands](#unsandboxed-commands)). Global config only; entries run with full user rights | may remove entries |
-| `allowUnixSockets` | string[] | `[]` | macOS only. Unix sockets sandboxed bash may connect to, such as `"$SSH_AUTH_SOCK"` for the ssh-agent ([Unix sockets](#unix-sockets)) | may remove entries |
+| `allowUnixSockets` | string[] | `[]` | Unix sockets sandboxed bash may connect to, such as `"$SSH_AUTH_SOCK"` for the ssh-agent. macOS: Seatbelt path allowlist. Linux: seccomp-notify broker for `connect()` ([Unix sockets](#unix-sockets)) | may remove entries |
 | `askOnBlockedHost` | boolean | true | Prompt live when bash tries a host outside the allowlist. `false` denies silently | may set `false` |
 | `allowLocalBinding` | boolean | true | A sandboxed command may listen on local ports and this machine may connect to them while the command runs. On macOS also direct loopback TCP, past the proxy ([Local binding](#local-binding)) | may set `false` |
 | `macos.enableWeakerNetworkIsolation` | boolean | unset | macOS only. Allow the `trustd` lookup Go programs need to verify TLS certificates ([macOS](#macos)) | may set `false` |
@@ -386,11 +386,13 @@ config may remove entries, never add one. `/sandbox` lists the entries.
 
 ## Unix sockets
 
-The sandbox refuses every Unix socket connection on macOS, the ssh-agent's
-included. So git over SSH fails even when the keys live in the agent and
-`~/.ssh` stays masked. `sandbox.allowUnixSockets` lists sockets a sandboxed
-command may connect to (forwarded as the runtime's `network.allowUnixSockets`,
-a Seatbelt `subpath` rule):
+Without an allowlist the sandbox refuses Unix socket creation (macOS and
+Linux), the ssh-agent's included. So git over SSH fails even when the keys
+live in the agent and `~/.ssh` stays masked. `sandbox.allowUnixSockets` lists
+sockets a sandboxed command may connect to. On macOS it is forwarded as the
+runtime's `network.allowUnixSockets` (a Seatbelt `subpath` rule). On Linux the
+extension's seccomp-notify broker mediates `connect()` against the resolved
+paths.
 
 ```jsonc
 "sandbox": {
@@ -416,16 +418,43 @@ agent, towards any host on the allowlist. Load only the keys you want
 reachable from the sandbox, or use HTTPS with a scoped token
 ([network.md, Git authentication](network.md#git-authentication)).
 
-macOS can filter Unix sockets by path: Seatbelt emits `subpath` rules for
-the named sockets. Linux uses a seccomp BPF filter that blocks every
-`socket(AF_UNIX, ...)` call as a whole and cannot filter by path, so the
-runtime ignores `network.allowUnixSockets` there. That is why the Linux-only,
-all-or-nothing `sandbox.linux.allowAllUnixSockets` switch exists
-([Linux](#linux)); macOS already has the narrower
-`sandbox.allowUnixSockets` list.
+### Linux broker
 
-Linux and Windows ignore the key. Global config only: a project may remove
-entries, never add one. `/sandbox` lists the resolved sockets.
+On Linux the allowlist is enforced by a small static broker that the
+extension sets as the runtime's `bwrapPath` and `seccomp.applyPath`:
+
+- A wrapper around `bwrap` binds a handoff socket into the sandbox and waits
+  for one connection from the loader. With an empty allowlist it just execs
+  the real `bwrap` and the stock filter runs; no extra process or overhead.
+- Inside, the loader replaces `apply-seccomp` and installs a filter that sends
+  `connect()` to a supervisor outside the sandbox. The supervisor checks the
+  target socket path exactly, opens the allowed socket in the host namespace,
+  and injects the connected fd. It never lets the traced syscall continue.
+- `AF_UNIX` paths must be absolute and exactly match a resolved entry.
+  Datagram and abstract sockets stay denied. Entries inside a
+  sandbox-writable root are ignored (the sandbox could replace the file).
+- `AF_INET` / `AF_INET6` connects are emulated on the captured socket too. In
+  a filtered network only loopback is allowed (the proxy relays and local
+  servers); in an open network all INET connects are allowed as before.
+- Needs Linux 5.9+ (seccomp notify ADDFD), x86_64 or aarch64, and
+  `yama.ptrace_scope` 0 or 1. Otherwise `allowUnixSockets` has no effect on
+  Linux and `/sandbox` names the reason.
+- Global config may point to a different executable with `unixSocketBroker`
+  (absolute path); a project config cannot set it. The executable runs with
+  your rights on the host, so keep it outside sandbox-writable paths. It must
+  implement the same two roles (supervisor when invoked as bwrap, loader when
+  `ARGV0=pi-sock-loader`).
+
+Linux applies the key to `connect()` only (not bind or accept), and only for
+sockets created inside the sandbox (host sockets are never bindable there).
+Windows ignores the key. Global config only: a project may remove entries,
+never add one. `/sandbox` lists the resolved sockets and the broker state.
+
+When the broker is unavailable (old kernel, missing architecture binary, or
+ptrace restriction), Linux falls back to the stock seccomp filter and
+`allowUnixSockets` has no effect. The Linux-only
+`sandbox.linux.allowAllUnixSockets` switch remains the all-or-nothing opt-in
+([Linux](#linux)).
 
 ## Local binding
 
