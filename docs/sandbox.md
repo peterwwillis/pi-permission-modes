@@ -373,11 +373,16 @@ agent, towards any host on the allowlist. Load only the keys you want
 reachable from the sandbox, or use HTTPS with a scoped token
 ([network.md, Git authentication](network.md#git-authentication)).
 
+macOS can filter Unix sockets by path: Seatbelt emits `subpath` rules for
+the named sockets. Linux uses a seccomp BPF filter that blocks every
+`socket(AF_UNIX, ...)` call as a whole and cannot filter by path, so the
+runtime ignores `network.allowUnixSockets` there. That is why the Linux-only,
+all-or-nothing `sandbox.linux.allowAllUnixSockets` switch exists
+([Linux](#linux)); macOS already has the narrower
+`sandbox.allowUnixSockets` list.
+
 Linux and Windows ignore the key. Global config only: a project may remove
-entries, never add one. `/sandbox` lists the resolved sockets. On Linux the
-runtime cannot filter sockets by path; see
-[Linux](#linux) for the all-or-nothing
-`sandbox.linux.allowAllUnixSockets` switch.
+entries, never add one. `/sandbox` lists the resolved sockets.
 
 ## Local binding
 
@@ -551,7 +556,11 @@ switch. The OS sandbox contains it either way.
 }
 ```
 
-**`allowAllUnixSockets`.** Off unless set. Linux normally refuses every
+**`allowAllUnixSockets`.** Off unless set. This switch is Linux-only because
+Linux's seccomp filter cannot limit Unix sockets by path; macOS already has
+the path-scoped `sandbox.allowUnixSockets` list
+([Unix sockets](#unix-sockets)), and this Linux switch is never emitted in
+the macOS runtime config. Linux normally refuses every
 `socket(AF_UNIX, ...)` call, so applications that use a Unix socket fail with
 `EPERM`: the 1Password CLI (its desktop-app support), ssh-agent clients,
 D-Bus clients, and the Docker CLI among them

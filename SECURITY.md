@@ -284,7 +284,9 @@ the switch for one mode only where that is not offered.
 
 **The Linux socket switch widens the sandbox on purpose.**
 `sandbox.linux.allowAllUnixSockets` is off unless set, global-config only (a
-project may turn it off, never on), and without effect elsewhere. It makes
+project may turn it off, never on), and without effect elsewhere. It is
+Linux-only because Linux's seccomp filter cannot limit sockets by path;
+macOS already has the path-scoped `sandbox.allowUnixSockets` list. It makes
 the runtime skip its Unix-socket seccomp filter on Linux, so every sandboxed
 command can connect to every Unix socket the user can access: 1Password
 desktop support, the ssh-agent, D-Bus and desktop services, and the Docker

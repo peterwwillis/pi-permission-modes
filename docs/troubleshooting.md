@@ -204,7 +204,9 @@ Inside a sandboxed mode on Linux every `socket(AF_UNIX, ...)` call is
 refused, so any app that talks to a Unix socket fails: the 1Password CLI
 (desktop-app support), ssh-agent clients, D-Bus clients, and the Docker CLI.
 The path does not matter, and adding it to `allowWrite` or `allowRead` does
-not help; `sandbox.allowUnixSockets` is macOS only.
+not help; `sandbox.allowUnixSockets` is macOS only. macOS can filter sockets
+by path with that list, while Linux's seccomp filter cannot, so the only
+Linux option is the all-or-nothing switch below.
 
 The fix is the mode's `sandbox.linux.allowAllUnixSockets` switch (global
 config only; a project config may turn it off, never on), with the full cost
