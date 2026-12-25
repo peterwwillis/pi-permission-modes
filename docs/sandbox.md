@@ -151,10 +151,23 @@ A project `.pi/permission-mode.json` cannot set `scratch`.
 ### Creation, permissions and sweep
 
 The directory is created at session start with mode `0700`; missing parent
-directories are created too. A symlink in place of the session directory or
-its parent is refused rather than followed. If creation fails, the session
-runs without a scratch directory (with a warning), `TMPDIR` is not pointed
-at one, and background shells are unavailable.
+directories are created too. If the directory already exists as a real
+directory owned by you (for example a resumed session or a previous run), it
+is reused: its existing files are kept, its mode is set to `0700`, the marker
+is written, and its mtime is refreshed. A fixed `scratch.dir` that already
+exists is handled the same way.
+
+A symlink, a regular file, or a directory owned by another user is refused
+rather than used or followed; a symlink in place of the parent base is
+refused too. If creation fails, the session runs without a scratch directory
+(with a warning), `TMPDIR` is not pointed at one, background shells are
+unavailable, and there is no fallback to another path.
+
+Pi session ids are timestamp plus a random UUID, not sequential, so another
+user cannot practically guess an active session's directory name. If another
+local user does pre-create the directory name, that only makes creation fail
+for that session: their directory is not used. The sanitized session id is
+not a secret; it is only a folder name.
 
 With the default `/tmp/pi` base, all sessions on the host share the base,
 which is created sticky and world-writable (`1777`) like `/tmp`. The default
