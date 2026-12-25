@@ -92,6 +92,12 @@ The chain's decision is the most restrictive of its commands. Aliases are
 considered too: `"sudo*": "deny"` catches `/usr/bin/sudo id` and
 `time sudo id`.
 
+A literal `cd <dir>` on the left of `&&` moves the relative paths after it
+(including relative redirect targets) into that directory. Forms that
+cannot be followed (`;`, `||`, a variable target, `pushd`, `command cd` /
+`builtin cd`, a `cd` inside an `if` body) fall back to the project root; a
+path-qualified `./cd` is an external command and moves nothing.
+
 ### Redirects
 
 Output redirects keep their operator in the joined command the `bash`
@@ -100,7 +106,10 @@ re-ask writes: `"cat*": "allow", "cat*>*": "ask"`.
 
 Input redirects (`< file`) join the args without an operator. Descriptor
 duplication or closing (`2>&1`, `>&-`) is not recorded as an output
-redirect. The targets of all redirects are still path-judged.
+redirect. The targets of all redirects are still path-judged. An output
+redirect on a pipeline or compound statement applies to the commands
+inside it, and a redirect on a `&&`/`||` list belongs to its final command
+and resolves from that command's directory.
 
 ### Escapes
 
@@ -143,9 +152,9 @@ If the tree-sitter grammar cannot load, a token-scan heuristic stands in. It
 is not a shell parser (SECURITY.md lists what it misses).
 
 A bare filename that is a symlink out of the project is resolved and treated
-as an escape. Names after a `cd` or behind a glob are judged as written. An
-in-project symlink to an executable outside the project (a venv's
-`bin/python`) is not an escape.
+as an escape; a name behind a glob is judged as written. An in-project
+symlink to an executable outside the project (a venv's `bin/python`) is not
+an escape.
 
 ## File tools
 
@@ -277,11 +286,11 @@ them) is gated by name on the `tool` surface. Skills are gated on the `skill`
 surface at `/skill:<name>`.
 
 In Default and Plan a tool or skill with no rule yet prompts on first use:
-Allow once / Allow this session / Allow forever / Deny. "Allow forever"
+Allow once / Allow for session / Allow forever / Deny. "Allow forever"
 persists `<mode>.permission.<tool|skill>.<name>: "allow"` to the global
 config.
 
-Build and YOLO allow all tools and skills. Set a mode's `tool` or `skill` to
+Build, Auto and YOLO allow all tools and skills. Set a mode's `tool` or `skill` to
 `"allow"` to opt out of the first-use prompt, or to `"deny"` to block.
 
 The extension's own `request_network_access` prompts on its own and is never

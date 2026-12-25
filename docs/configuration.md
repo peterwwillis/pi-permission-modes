@@ -40,9 +40,10 @@ you can edit values in place. The file is an overlay: whatever it omits
 follows the shipped defaults, so deleting values you never meant to change is
 the simplest way back to stock behavior.
 
-A missing or unparsable file is reported at session start and ignored. The
-extension never runs without a configuration (a stock copy is embedded as
-the last fallback).
+An unparsable or invalid config file is reported at session start and
+ignored. A missing optional global or project file is treated as absent; a
+missing stock defaults file warns and uses the embedded fallback. The
+extension never runs without a configuration.
 
 ## Top-level keys
 
@@ -84,7 +85,7 @@ and `applyProject`).
 ### Top-level keys
 
 - It cannot add modes, change `defaultMode` or `cycleOrder`, set
-  `statusFormat` or `keyBindings`, or set `plan`.
+  `statusFormat` or `keyBindings`, set `plan`, or define `groups`.
 - In `shells` it may turn shells off, lower `maxConcurrent`, or quiet
   `notify` (`wake` to `note` to `none`). Anything looser is ignored with a
   warning.
@@ -92,8 +93,9 @@ and `applyProject`).
 ### Mode fields
 
 - Per mode, only `sandbox`, `permission` and `classifier` are read.
-- `label`, `color`, `systemPrompt`, `hideTools`, `injectSandboxInfo`, and
-  `bypassProtectedPaths` from a project are ignored.
+- `label`, `color`, `description`, `systemPrompt`, `hideTools`,
+  `injectSandboxInfo`, `bypassProtectedPaths`, and `extends` from a project
+  are ignored.
 - In `classifier` it may raise `strictness`, switch `onRefuse` to `ask`, add
   a `restrict` text, or set the block to `false`; `model` and `guidance` are
   ignored with a warning ([auto.md](auto.md)).
@@ -103,6 +105,9 @@ and `applyProject`).
 - `sandbox.enabled` cannot change (neither off nor on).
 - `writable` may be set to `false`, never back to `true`.
 - `askOnBlockedHost` may be set to `false`, never to `true`.
+- `allowLocalBinding` may be set to `false`, never to `true`.
+- `macos` and `linux` switches may only be turned off; setting one to `true`
+  is ignored with a warning.
 
 ### Sandbox lists
 
@@ -175,7 +180,7 @@ until the shipped defaults change again.
   "modes": {
     "default": {                        // values here are illustrative - run /perm init for the real defaults
       "label": "Default",
-      "color": "muted",                 // muted | mdLink | accent | warning | error
+      "color": "muted",                 // muted | mdLink | accent | warning | success | error
       "systemPrompt": "@plan",          // optional; "@plan" = the dated Plan-mode prompt
       "injectSandboxInfo": true,        // the boundaries go into the system prompt (default true; see modes.md)
       "sandbox": {

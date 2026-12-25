@@ -76,7 +76,10 @@ shape of the code.
    the command to a file, wraps a launcher with the runtime
    (`wrapWithSandbox`, with a per-command id and the per-run extras), streams
    output, and afterwards appends the runtime's violation block for that id
-   and the grantable-host hint, then calls `cleanupAfterCommand`.
+   and the grantable-host hint, then calls `cleanupAfterCommand`. A bash call
+   with `run_in_background: true` uses the same gate and sandbox operations
+   through `ShellManager` (`src/shells/shells.ts`); on Linux, `expose` adds the
+   port relay (`src/shells/relay.ts`).
 6. **System prompt**: `before_agent_start` writes three pi prompt sections
    (`src/prompt-sections.ts`): the awareness section built from the
    effective profile (mode profile plus scratch dir plus session blocks),
@@ -100,11 +103,16 @@ shape of the code.
   through `tightenSandbox` or the most-restrictive overlay. Anything that
   could loosen (labels, prompts, hidden tools, reasons shown to the model)
   is ignored from a project.
-- **Pure, SDK-free decision logic.** `resolve`, `config-load`, `paths`,
+- **Most decision logic is pure and SDK-free.** `resolve`, `paths`,
   `bash-enforce`, `heuristics`, `approvals`, `awareness`, `docs`,
-  `plan-render`, `util` import the SDK as types only, so `node --test` runs
-  them without pi. `index.ts` is the only place that talks to pi's runtime
-  API; `sandbox.ts` is the only place that talks to the runtime.
+  `plan-render`, `util`, `auto/verdict.ts`, `shells/shells.ts`,
+  `shells/relay.ts`, `sandbox-win.ts`, and `win-paths.ts` import the SDK as
+  types only or not at all, so `node --test` runs them without pi.
+  `config-load.ts` reads files and validates domains with the sandbox
+  runtime's exported `NetworkConfigSchema`. A few modules call specific pi
+  helpers: `auto/classifier.ts`, `keybindings.ts`, `show-plan.ts`,
+  `shells/tools.ts`, and `shells/host-launch.ts`. `index.ts` does the
+  extension wiring; `sandbox.ts` owns the sandbox runtime lifecycle.
 - **The session scratch directory is always writable and in-bounds**, even
   when a config drops `/tmp/pi`; the awareness text must stay truthful.
 - **Hints carry documentation references.** Every message that explains a
@@ -114,9 +122,9 @@ shape of the code.
 
 ## Tests
 
-- `node --test ./src/*.test.ts`; `tsc --noEmit` for types. Node runs the
-  TypeScript directly in strip-only mode: no `enum`, no constructor
-  parameter properties.
+- `npm test` (`node --test "src/**/*.test.ts"`); `npm run typecheck`
+  (`tsc --noEmit`). Node runs the TypeScript directly in strip-only mode: no
+  `enum`, no constructor parameter properties.
 - **Pure tests** per module (`resolve.test.ts`, `paths.test.ts`, ...).
 - **Fake runtime** (`sandbox.test.ts`): a `SandboxManager` stand-in records
   `initialize`, `wrapWithSandbox`, `cleanupAfterCommand`, and

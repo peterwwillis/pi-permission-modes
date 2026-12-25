@@ -24,7 +24,7 @@ A mode holds two separate protections. Learn which one does what, because
 they solve different problems.
 
 - **Permissions** (the `permission` block) decide *whether a tool call
-  passing, prompts, or is blocked*. They are the prompting layer. They do
+  passes, prompts, or is blocked*. They are the prompting layer. They do
   not contain a command; they only ask you or refuse.
   See [permissions.md](permissions.md).
 
@@ -51,7 +51,7 @@ for example
 | **Default** | `ask` for every command; approved in-project commands run sandboxed | reads free; `write` and `edit` ask | `web_search`, tools, and skills ask on first use |
 | **Plan Mode** | `allow`, but the sandbox is read-only, so only read commands work | reads free; only Markdown (`*.md`, `*.markdown`) may be written or edited | the `@plan` system prompt steers the model to write a plan file and render it with `show_plan`; tools and skills ask |
 | **Build** | `allow`, sandboxed | all allowed inside the project | everything allowed |
-| **Auto** | Build, but every ask (an escape, a host outside the allowlist) is judged by a classifier against your task instead of prompting | as Build; an out-of-project path is judged | web search, tools and skills are judged on first use ([auto.md](auto.md)) |
+| **Auto** | Build, but every ask (an escape, a host outside the allowlist) is judged by a classifier against your task instead of prompting | as Build; an out-of-project path is judged | web search, tools and skills are allowed as in Build; a mode with `classifier` sends them to the classifier only when its policy asks ([auto.md](auto.md)) |
 | **YOLO** | unsandboxed, never prompts | no protected-path backstop | can do anything the current user can |
 
 In every mode except YOLO:
@@ -77,7 +77,7 @@ the exact values. The README's table is the summary.
 | Field | Type | Meaning |
 |---|---|---|
 | `label` | string | Footer label |
-| `color` | string | Footer label color: `muted`, `mdLink`, `accent`, `warning`, `error` |
+| `color` | string | Footer label color: `muted`, `mdLink`, `accent`, `warning`, `success`, `error` |
 | `description` | string | One line saying what the mode is for (at most 160 characters). `/perm list` shows it, and the model gets it while the mode is active, as `Permission mode: <label>. <description>`. Global config only: a project file can't set it |
 | `systemPrompt` | string | Appended to the system prompt while the mode is active. The sentinel `"@plan"` resolves to the dated Plan-mode prompt ([Approving a plan](#approving-a-plan)) |
 | `injectSandboxInfo` | boolean (default true) | Inject the mode's boundaries into the system prompt each turn ([Sandbox awareness](#sandbox-awareness-in-the-system-prompt)) |
@@ -88,14 +88,17 @@ the exact values. The README's table is the summary.
 | `extends` | string[] | Names of `groups` to compose first, in order; later groups win, the mode's own fields win over all ([Groups](#groups)) |
 | `classifier` | object or `false` | The Auto classifier: a model judges this mode's asks instead of prompting ([auto.md](auto.md)). Only Auto sets it |
 
-A mode must have `sandbox.enabled` and `sandbox.writable` and a `permission`
-block. The loader warns about an incomplete mode and fills the gaps with
-safe values.
+A new mode needs `label`, `color`, and a `sandbox` object (groups may
+supply `sandbox`). When `sandbox.enabled`, `sandbox.writable`, or
+`permission` is missing, the loader warns and fills the gap with safe
+values.
 
 ## Groups
 
-Shared fragments live once in the top-level `groups` map (same vocabulary
-as a mode, all optional). Each mode composes them via `extends`:
+Shared fragments live once in the top-level `groups` map. A group accepts
+the content fields of a mode (`systemPrompt`, `injectSandboxInfo`,
+`sandbox`, `permission`, `hideTools`, `bypassProtectedPaths`, and
+`extends`); all are optional. Each mode composes them via `extends`:
 
 - groups apply in order;
 - a later group wins over an earlier one;
@@ -262,10 +265,10 @@ Add a mode under `modes` in the global config and (optionally) list it in
 }
 ```
 
-A mode that reuses the stock `denyRead` and network lists has to repeat
-them (there is no shared section yet). Copy them from
-`permission-mode.defaults.json`, or compose the stock groups with
-`extends` ([Groups](#groups)).
+A mode can compose the stock groups (`sandbox-base`, `sandbox-plan`,
+`read-tools`, `ask-strict`, `allow-all`) with `extends`, or define its own
+groups ([Groups](#groups)), instead of repeating the `denyRead` and network
+lists from `permission-mode.defaults.json`.
 
 For a mode that denies reads under your whole home directory and re-opens
 only what the toolchain needs, see

@@ -29,8 +29,12 @@ The classifier is asked about:
 - a bash command that reaches outside the project or escalates privileges;
 - a file tool on a path outside the project;
 - a bash connection to a host outside the allowlist;
-- a web search when the policy asks;
-- the first use of an extension tool or a skill.
+- a web search when the mode's policy asks;
+- the first use of an extension tool or a skill when the mode's policy asks.
+
+The stock Auto mode extends `allow-all`, so it allows web search, tools, and
+skills outright; the classifier is not asked about them there. Another mode
+with a `classifier` block gets them judged when its policy asks.
 
 The classifier is never asked about:
 
