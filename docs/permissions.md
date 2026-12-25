@@ -37,7 +37,9 @@ A mode's `permission` block has one entry per surface:
 | `read`, `grep`, `find`, `ls` | the read-only file tools | the path argument |
 | `write`, `edit` | the mutating file tools | the path argument |
 | `path` | a cross-cutting gate over all file access, including bash path tokens | the path (and for bash, the joined command and each token) |
-| `external_directory` | the project boundary: any file access outside the project | the path |
+| `external_directory` | the project boundary: any file access outside the project (fallback for a direction with no directional surface) | the path |
+| `external_directory_read` | the project boundary for the read-only file tools (`read`, `grep`, `find`, `ls`); takes precedence over `external_directory` for reads | the path |
+| `external_directory_write` | the project boundary for the mutating file tools (`write`, `edit`); takes precedence over `external_directory` for writes | the path |
 | `web_search` | the web search tool | the query |
 | `tool` | any non-builtin tool (extensions, MCP-as-tool) | the tool name |
 | `skill` | skills, at `/skill:<name>` | the skill name |
@@ -68,8 +70,26 @@ Every decision is the most restrictive of all layers that apply
 
 1. the surface's own rule (`read`, `bash`, ...);
 2. the `path` gate, for file surfaces and for bash;
-3. the `external_directory` gate, when the target lies outside the project;
+3. the out-of-project gate, when the target lies outside the project: for
+   `read`/`grep`/`find`/`ls` the configured `external_directory_read` value,
+   for `write`/`edit` the configured `external_directory_write` value, and
+   the generic `external_directory` value when the directional surface is
+   absent; bash keeps using the generic gate and its escape handling;
 4. the project config's overlay, resolved the same way and composed in.
+
+Both directional surfaces accept the same forms as every other surface (an
+action or a pattern map with optional `{ action, reason }` rules). A project
+config may add `ask`/`deny` to them as part of its tighten-only overlay, and
+can never loosen a directional allow. The pattern that keeps out-of-project
+reads quiet while writes still prompt is:
+
+```jsonc
+"permission": {
+  "external_directory": "ask",
+  "external_directory_read": "allow",
+  "external_directory_write": "ask"
+}
+```
 
 A surface with no matching rule at all falls back to `ask`.
 

@@ -685,6 +685,44 @@ test("sandbox.insideRoots: global list kept, wrong type dropped, project may onl
   s.cleanup();
 });
 
+test("permission: directional external_directory surfaces load, merge over groups, and stay tighten-only in project config", () => {
+  const s = sandbox({
+    global: {
+      modes: {
+        build: {
+          permission: {
+            external_directory: "ask",
+            external_directory_read: "allow",
+            external_directory_write: "ask",
+          },
+        },
+      },
+    },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.equal(s.errors.length, 0, s.errors.join("; "));
+  assert.equal(decide(c.modes.build, "read", "/etc/hosts", { isOutside: true }), "allow");
+  assert.equal(decide(c.modes.build, "write", "/tmp/out", { isOutside: true }), "ask");
+  s.cleanup();
+
+  const p = sandbox({
+    global: { modes: { build: { permission: { external_directory: "ask", external_directory_read: "allow" } } } },
+    project: { modes: { build: { permission: { external_directory_read: "deny" } } } },
+  });
+  const pc = loadModeConfig(p.cwd, p.agentDir, (m) => p.errors.push(m));
+  assert.equal(decide(pc.modes.build, "read", "/etc/hosts", { isOutside: true }), "deny");
+  p.cleanup();
+
+  // A project overlay cannot loosen a directional ask to allow.
+  const q = sandbox({
+    global: { modes: { build: { permission: { external_directory: "ask", external_directory_read: "ask" } } } },
+    project: { modes: { build: { permission: { external_directory_read: "allow" } } } },
+  });
+  const qc = loadModeConfig(q.cwd, q.agentDir, (m) => q.errors.push(m));
+  assert.equal(decide(qc.modes.build, "read", "/etc/hosts", { isOutside: true }), "ask");
+  q.cleanup();
+});
+
 test("sandbox.allowUnixSockets: global list kept, wrong type dropped, project may only remove entries", () => {
   const s = sandbox({
     global: { modes: { build: { sandbox: { allowUnixSockets: ["$SSH_AUTH_SOCK", "/tmp/a.sock"] } }, plan: { sandbox: { allowUnixSockets: "/tmp/a.sock" } } } },

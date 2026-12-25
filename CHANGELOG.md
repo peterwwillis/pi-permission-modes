@@ -16,6 +16,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   default. Custom paths are not chmodded to `1777`, and stale sweeping only
   removes template-matching folders carrying the extension's marker file so
   unrelated sibling directories stay untouched (a fixed path is not swept).
+- **Directional out-of-project policy surfaces** `external_directory_read`
+  (for `read`, `grep`, `find`, `ls`) and `external_directory_write` (for
+  `write`, `edit`). When configured for a direction the directional surface
+  takes precedence over the generic `external_directory`; when absent the
+  generic surface remains the backward-compatible fallback. Both accept the
+  normal surface forms (action or pattern map with optional rule reasons) and
+  remain tighten-only in project configs. This enables keeping out-of-project
+  reads quiet while writes still prompt:
+  `"external_directory": "ask", "external_directory_read": "allow",
+  "external_directory_write": "ask"`.
 
 ### Changed
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`

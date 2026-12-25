@@ -136,6 +136,13 @@ export function mostRestrictive(...actions: (Action | undefined)[]): Action | un
 
 const isFileSurface = (s: Surface): boolean => FILE_SURFACES.includes(s);
 
+/** The directional external-directory surface a file tool belongs to, if any. */
+const externalDirection = (surface: Surface): "external_directory_read" | "external_directory_write" | undefined => {
+  if (surface === "read" || surface === "grep" || surface === "find" || surface === "ls") return "external_directory_read";
+  if (surface === "write" || surface === "edit") return "external_directory_write";
+  return undefined;
+};
+
 /** The decided action plus the winning rule's reason, if it carries one. */
 export interface Decision {
   action: Action;
@@ -160,7 +167,13 @@ export function decideDetailed(
   const sources = mode.projectOverlay ? [mode.permission, mode.projectOverlay] : [mode.permission];
   for (const perm of sources) {
     if (isFileSurface(surface)) layers.push(resolveSurfaceDetailed(perm.path, target));
-    if (opts.isOutside) layers.push(resolveSurfaceDetailed(perm.external_directory, target));
+    if (opts.isOutside) {
+      const direction = externalDirection(surface);
+      const directional = direction ? perm[direction] : undefined;
+      // A directional surface wins over the generic external_directory for its
+      // direction; the generic surface remains the backward-compatible fallback.
+      layers.push(resolveSurfaceDetailed(directional !== undefined ? directional : perm.external_directory, target));
+    }
     layers.push(resolveSurfaceDetailed(perm[surface], target));
   }
 
@@ -170,7 +183,9 @@ export function decideDetailed(
 /**
  * Decide the action for a (surface, target) under a mode. Folds the cross-cutting
  * `path` gate (file surfaces only) and the `external_directory` gate (when the
- * target is outside the project) into the named surface via most-restrictive.
+ * target is outside the project; directional `external_directory_read` /
+ * `external_directory_write` take precedence for their direction) into the
+ * named surface via most-restrictive.
  *
  * `opts.isOutside` — whether `target` resolves outside the project (caller
  * computes via paths.isOutside). `opts.fallback` — the action when no layer
