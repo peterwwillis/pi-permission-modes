@@ -270,6 +270,15 @@ export function sandboxAwarenessPrompt(mode: ModeDef, opts: AwarenessOptions): s
       `- Programs that sandbox themselves cannot create a user namespace here (EPERM): Chromium and Electron (Playwright, Puppeteer), rootless podman and buildah, unshare -r. Where the program offers it, run it without its own sandbox (Chromium: --no-sandbox); otherwise tell the user (see ${docRef("linuxNamespaces")}).`,
     );
   }
+  if (platform === "linux") {
+    // The runtime blocks every socket(AF_UNIX, ...) with its seccomp helper on
+    // Linux; the all-or-nothing opt-in skips the helper completely.
+    lines.push(
+      sb.linux?.allowAllUnixSockets
+        ? `- sandbox.linux.allowAllUnixSockets is on: all Unix sockets the user can access are reachable from sandboxed commands. This is a deliberate, risky opt-in that opens 1Password desktop support, the ssh-agent, D-Bus services, and the Docker socket; the runtime skips its seccomp helper too (see ${docRef("linuxUnixSockets")}).`
+        : `- Unix socket calls fail with EPERM here: apps such as the 1Password CLI, ssh-agent clients, D-Bus clients, and the Docker CLI cannot connect. A mode can opt in to all Unix sockets with sandbox.linux.allowAllUnixSockets at a real security cost (see ${docRef("linuxUnixSockets")}).`,
+    );
+  }
   lines.push(
     opts.shells === false
       ? "- Background processes do not outlive the command: each bash call runs in its own sandbox that is torn down when the command exits, so `&`, `nohup`, and `setsid` cannot start anything long-running (run_in_background is not available in this session). Run long tasks in the foreground with an adequate timeout, or ask the user."

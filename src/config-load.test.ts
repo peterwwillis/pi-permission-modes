@@ -817,6 +817,108 @@ test("sandbox.linux: global opt-in projects to the runtime under its name; proje
   s.cleanup();
 });
 
+test("sandbox.linux.allowAllUnixSockets: global opt-in accepted; projects can only turn it off; wrong types dropped", () => {
+  const s = sandbox({
+    global: {
+      modes: {
+        build: { sandbox: { linux: { allowAllUnixSockets: true } } },
+        plan: {
+          sandbox: { linux: { allowAllUnixSockets: "yes", bogus: true } },
+        },
+        yolo: { sandbox: { linux: { allowAllUnixSockets: true } } },
+      },
+    },
+    project: {
+      modes: {
+        default: { sandbox: { linux: { allowAllUnixSockets: true } } }, // enabling: warned and ignored
+        yolo: { sandbox: { linux: { allowAllUnixSockets: false } } }, // real tightening
+      },
+    },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.deepEqual(c.modes.build.sandbox.linux, {
+    allowAllUnixSockets: true,
+  });
+  assert.equal(
+    profileToConfig(c.modes.build.sandbox, "linux").network.allowAllUnixSockets,
+    true,
+  );
+  assert.equal(
+    c.modes.default.sandbox.linux?.allowAllUnixSockets,
+    undefined,
+  );
+  assert.ok(
+    s.errors.some((e) =>
+      /cannot enable sandbox\.linux\.allowAllUnixSockets/.test(e),
+    ),
+  );
+  assert.equal(c.modes.plan.sandbox.linux?.allowAllUnixSockets, undefined);
+  assert.ok(
+    s.errors.some((e) =>
+      /sandbox\.linux\.allowAllUnixSockets.*wrong type/.test(e),
+    ),
+  );
+  assert.ok(
+    s.errors.some((e) => /unknown sandbox\.linux field "bogus"/.test(e)),
+  );
+  assert.equal(c.modes.yolo.sandbox.linux?.allowAllUnixSockets, false);
+  // Emitted only when true: false, unset and the stock profile stay byte-identical.
+  assert.ok(
+    !("allowAllUnixSockets" in profileToConfig(c.modes.default.sandbox, "linux").network),
+  );
+  assert.ok(
+    !("allowAllUnixSockets" in profileToConfig(c.modes.yolo.sandbox, "linux").network),
+  );
+  s.cleanup();
+});
+
+test("profileToConfig: Linux allowAllUnixSockets is Linux-only and leaves macOS socket protection intact", () => {
+  const enabled = {
+    enabled: true,
+    writable: true,
+    network: { allowedDomains: [] },
+    linux: { allowAllUnixSockets: true },
+  };
+  const linux = profileToConfig(enabled, "linux");
+  assert.equal(linux.network.allowAllUnixSockets, true);
+  assert.ok(!("allowUnixSockets" in linux.network));
+
+  const darwin = profileToConfig(enabled, "darwin");
+  assert.ok(!("allowAllUnixSockets" in darwin.network));
+  assert.ok(!("allowUnixSockets" in darwin.network));
+
+  const withPath = profileToConfig(
+    { ...enabled, allowUnixSockets: [process.execPath] },
+    "darwin",
+  );
+  assert.deepEqual(withPath.network.allowUnixSockets, [
+    realpathSync(process.execPath),
+  ]);
+  assert.ok(!("allowAllUnixSockets" in withPath.network));
+
+  for (const platform of ["win32", "freebsd"] as const) {
+    assert.ok(
+      !("allowAllUnixSockets" in profileToConfig(enabled, platform).network),
+      `${platform} ignores the Linux switch`,
+    );
+  }
+  const auto = profileToConfig(enabled);
+  assert.equal(
+    "allowAllUnixSockets" in auto.network,
+    process.platform === "linux",
+  );
+  const off = profileToConfig(
+    { enabled: true, writable: true, linux: { allowAllUnixSockets: false } },
+    "linux",
+  );
+  assert.ok(!("allowAllUnixSockets" in off.network));
+  if (runtimeSchema) {
+    assert.doesNotThrow(() =>
+      runtimeSchema.parse({ network: linux.network, filesystem: linux.filesystem }),
+    );
+  }
+});
+
 test("sandbox.macos: global opt-in projects to the runtime under its name; projects can only turn the switch off", () => {
   const s = sandbox({
     global: {

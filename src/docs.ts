@@ -33,6 +33,7 @@ export const DOC_REFS = {
   macosGoTls: "troubleshooting.md#macos-go-tls",
   macosLoopback: "troubleshooting.md#macos-loopback-services",
   linuxNamespaces: "troubleshooting.md#nested-sandboxes-on-linux",
+  linuxUnixSockets: "troubleshooting.md#unix-sockets-on-linux",
   windowsSelfCheck: "troubleshooting.md#windows-sandbox-self-check",
   windowsInstall: "troubleshooting.md#windows-sandbox-install",
   windowsLoopback: "troubleshooting.md#loopback-mode-on-windows",

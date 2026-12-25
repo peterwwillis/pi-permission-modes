@@ -192,10 +192,16 @@ export interface SandboxProfile {
 export interface LinuxOptions {
   /** Let a sandboxed command create user and mount namespaces of its own (`allowNestedUserNamespaces`). */
   allowNestedUserNamespaces?: boolean;
+  /**
+   * Let sandboxed commands reach every Unix socket the user can access by
+   * skipping the runtime's Unix-socket seccomp filter (`allowAllUnixSockets`).
+   * This also skips the runtime's seccomp helper itself. Off unless set.
+   */
+  allowAllUnixSockets?: boolean;
 }
 
 /** The keys of `sandbox.linux`, for the loader and the status line. */
-export const LINUX_KEYS = ["allowNestedUserNamespaces"] as const;
+export const LINUX_KEYS = ["allowNestedUserNamespaces", "allowAllUnixSockets"] as const;
 
 /** The runtime's macOS-only switches a mode may opt into (`sandbox.macos`). */
 export interface MacosOptions {

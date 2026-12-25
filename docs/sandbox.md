@@ -62,6 +62,7 @@ what a project config may do with the key
 | `allowLocalBinding` | boolean | true | A sandboxed command may listen on local ports and this machine may connect to them while the command runs. On macOS also direct loopback TCP, past the proxy ([Local binding](#local-binding)) | may set `false` |
 | `macos.enableWeakerNetworkIsolation` | boolean | unset | macOS only. Allow the `trustd` lookup Go programs need to verify TLS certificates ([macOS](#macos)) | may set `false` |
 | `linux.allowNestedUserNamespaces` | boolean | unset | Linux only. Let a sandboxed command create user and mount namespaces of its own, for Chromium, Electron, rootless podman ([Linux](#linux)) | may set `false` |
+| `linux.allowAllUnixSockets` | boolean | unset | Linux only. Let every sandboxed command connect to every Unix socket the user can access by skipping the runtime's seccomp helper ([Linux](#linux)) | may set `false` |
 
 Paths accept `~` and `$HOME`.
 
@@ -373,7 +374,10 @@ reachable from the sandbox, or use HTTPS with a scoped token
 ([network.md, Git authentication](network.md#git-authentication)).
 
 Linux and Windows ignore the key. Global config only: a project may remove
-entries, never add one. `/sandbox` lists the resolved sockets.
+entries, never add one. `/sandbox` lists the resolved sockets. On Linux the
+runtime cannot filter sockets by path; see
+[Linux](#linux) for the all-or-nothing
+`sandbox.linux.allowAllUnixSockets` switch.
 
 ## Local binding
 
@@ -508,9 +512,9 @@ which relays ports into the shell
 For that relay the directory of the node binary that runs pi is readable
 inside the sandbox in every mode (next to the runtime's own package).
 
-One switch the runtime offers only on Linux, under `sandbox.linux` with the
-runtime's own name. Same rules as the macOS block: off unless set, accepted
-but without effect elsewhere, global config only (a project may turn it off,
+Two switches the runtime offers only on Linux, under `sandbox.linux` with the
+runtime's own names. Same rules as the macOS block: off unless set, accepted
+but without effect elsewhere, global config only (a project may turn one off,
 never on).
 
 ```jsonc
@@ -541,9 +545,35 @@ Where the program offers it, running it without its own sandbox
 (`chromium --no-sandbox`, Playwright's `chromiumSandbox: false`) needs no
 switch. The OS sandbox contains it either way.
 
-The restriction is enforced by the seccomp helper, or by bubblewrap 0.8 and
-newer when it is not installed setuid. Where neither applies, nothing limits
-namespaces and the runtime says so under `SRT_DEBUG`
+```jsonc
+"sandbox": {
+  "linux": { "allowAllUnixSockets": true }
+}
+```
+
+**`allowAllUnixSockets`.** Off unless set. Linux normally refuses every
+`socket(AF_UNIX, ...)` call, so applications that use a Unix socket fail with
+`EPERM`: the 1Password CLI (its desktop-app support), ssh-agent clients,
+D-Bus clients, and the Docker CLI among them
+([troubleshooting.md, Unix sockets on Linux](troubleshooting.md#unix-sockets-on-linux)).
+The switch tells the runtime to skip that seccomp filter, so every sandboxed
+command can connect to every Unix socket the user can access: the 1Password
+desktop support socket, the ssh-agent, D-Bus and desktop services, and the
+Docker socket. Membership in the `docker` group makes this root-equivalent.
+On Linux the runtime notes that this also unblocks VM sockets (`AF_VSOCK`).
+Because the runtime skips its seccomp helper, the Linux write-violation
+observer and the seccomp namespace restriction are not active either.
+
+The bubblewrap profile, writable paths, masked reads and the network
+allowlist still apply, but the kernel-level Unix-socket boundary is gone.
+Apps still need their ordinary writable state paths; the 1Password CLI, for
+example, may need write access to its runtime pid file. Use this switch only
+in an explicit custom mode that needs one of these tools, never in the stock
+Build mode, and turn it off when that mode is not in use.
+
+The namespace restriction is enforced by the seccomp helper, or by bubblewrap
+0.8 and newer when it is not installed setuid. Where neither applies, nothing
+limits namespaces and the runtime says so under `SRT_DEBUG`
 ([troubleshooting.md, nested sandboxes on Linux](troubleshooting.md#nested-sandboxes-on-linux)).
 
 ## Windows

@@ -246,10 +246,10 @@ time. So a mode's value cannot switch it, and a mode that differs is told
 so. On Linux the sandbox's loopback is its own, and nothing is reachable
 either way.
 
-**Unix sockets widen the sandbox on purpose, on macOS only.**
-`sandbox.allowUnixSockets` (global config only; a project may remove entries,
-never add one) lets sandboxed commands connect to and bind the named socket
-paths, which the macOS sandbox otherwise refuses
+**Unix sockets widen the sandbox on purpose, on macOS (path-scoped) and
+Linux (all or nothing).** `sandbox.allowUnixSockets` (global config only; a
+project may remove entries, never add one) lets sandboxed commands connect
+to and bind the named socket paths, which the macOS sandbox otherwise refuses
 ([docs/sandbox.md, Unix sockets](docs/sandbox.md#unix-sockets)).
 
 The usual entry is the ssh-agent socket (`$SSH_AUTH_SOCK`). Every key loaded
@@ -281,6 +281,20 @@ available to it. The bubblewrap profile, the write bounds, the masked reads
 and the network allowlist still apply. Prefer running the program without
 its own sandbox (Chromium's `--no-sandbox`) inside the OS sandbox, and enable
 the switch for one mode only where that is not offered.
+
+**The Linux socket switch widens the sandbox on purpose.**
+`sandbox.linux.allowAllUnixSockets` is off unless set, global-config only (a
+project may turn it off, never on), and without effect elsewhere. It makes
+the runtime skip its Unix-socket seccomp filter on Linux, so every sandboxed
+command can connect to every Unix socket the user can access: 1Password
+desktop support, the ssh-agent, D-Bus and desktop services, and the Docker
+socket. Membership in the `docker` group makes this root-equivalent. The
+runtime also notes that it unblocks VM sockets (`AF_VSOCK`). Because the
+runtime skips its seccomp helper, the Linux write-violation observer and the
+seccomp namespace restriction are not active either. Apps still need their
+ordinary writable state paths. Enable it only in an explicit custom mode,
+never in stock Build
+([docs/sandbox.md, Linux](docs/sandbox.md#linux)).
 
 ### Files, temp directories and the scratch directory
 

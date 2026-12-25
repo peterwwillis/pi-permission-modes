@@ -249,7 +249,14 @@ export const FALLBACK_CONFIG: PermissionModeConfig = {
  */
 export interface SandboxConfig {
   enabled?: boolean;
-  network: { allowedDomains?: string[]; deniedDomains: string[]; allowLocalBinding?: boolean; allowUnixSockets?: string[] };
+  network: {
+    allowedDomains?: string[];
+    deniedDomains: string[];
+    allowLocalBinding?: boolean;
+    allowUnixSockets?: string[];
+    /** Linux: skip the seccomp filter that blocks every Unix socket. */
+    allowAllUnixSockets?: boolean;
+  };
   filesystem: { denyRead: string[]; allowRead?: string[]; allowWrite: string[]; denyWrite: string[] };
   /** macOS: allow the trustd lookup Go programs need for TLS verification. */
   enableWeakerNetworkIsolation?: boolean;
@@ -280,11 +287,12 @@ export function unixSocketPaths(raw: readonly string[] | undefined, env: NodeJS.
 }
 
 /** Project a mode's sandbox profile into the runtime's config shape. */
-export function profileToConfig(p: SandboxProfile): SandboxConfig {
+export function profileToConfig(p: SandboxProfile, platform: NodeJS.Platform = process.platform): SandboxConfig {
   const unixSockets = unixSocketPaths(p.allowUnixSockets);
   // The platform switches are emitted only when true: the runtime defaults
   // them to false, so stock output stays byte-identical and the profile key
-  // stable.
+  // stable. `network.allowAllUnixSockets` is not a no-op outside Linux (it
+  // disables the macOS socket profile too), so it is emitted on Linux only.
   return {
     enabled: p.enabled,
     network: {
@@ -293,6 +301,7 @@ export function profileToConfig(p: SandboxProfile): SandboxConfig {
       // Default true; the runtime reads the key on macOS only.
       ...(p.allowLocalBinding !== false ? { allowLocalBinding: true } : {}),
       ...(unixSockets.length > 0 ? { allowUnixSockets: unixSockets } : {}),
+      ...(platform === "linux" && p.linux?.allowAllUnixSockets === true ? { allowAllUnixSockets: true } : {}),
     },
     ...(p.macos?.enableWeakerNetworkIsolation === true ? { enableWeakerNetworkIsolation: true } : {}),
     ...(p.linux?.allowNestedUserNamespaces === true ? { allowNestedUserNamespaces: true } : {}),

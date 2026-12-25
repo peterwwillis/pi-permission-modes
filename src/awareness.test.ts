@@ -144,6 +144,28 @@ test("sandbox.linux: the nested-namespace line renders on linux only, and only w
   assert.doesNotMatch(darwin, ns);
 });
 
+test("sandbox.linux.allowAllUnixSockets: the Unix-socket line renders on Linux only, with off and on wording", () => {
+  const off = sandboxAwarenessPrompt(mode(), { active: true, platform: "linux" })!;
+  assert.match(off, /Unix socket calls fail with EPERM/);
+  assert.match(off, /1Password CLI/);
+  assert.match(off, /sandbox\.linux\.allowAllUnixSockets/);
+  assert.match(off, /docs\/troubleshooting\.md#unix-sockets-on-linux/);
+
+  const on = sandboxAwarenessPrompt(mode({}, { linux: { allowAllUnixSockets: true } }), { active: true, platform: "linux" })!;
+  assert.doesNotMatch(on, /Unix socket calls fail with EPERM/);
+  assert.match(on, /all Unix sockets the user can access are reachable from sandboxed commands/);
+  assert.match(on, /deliberate, risky opt-in/);
+  assert.match(on, /seccomp helper/);
+  assert.match(on, /docs\/troubleshooting\.md#unix-sockets-on-linux/);
+
+  const darwinOff = sandboxAwarenessPrompt(mode(), { active: true, platform: "darwin" })!;
+  assert.doesNotMatch(darwinOff, /Unix socket calls fail/);
+  assert.doesNotMatch(darwinOff, /allowAllUnixSockets/);
+  const darwinOn = sandboxAwarenessPrompt(mode({}, { linux: { allowAllUnixSockets: true } }), { active: true, platform: "darwin" })!;
+  assert.doesNotMatch(darwinOn, /all Unix sockets the user can access/);
+  assert.doesNotMatch(darwinOn, /allowAllUnixSockets/);
+});
+
 test("sandbox.allowLocalBinding: the server line per platform, the direct-loopback sentence on darwin, the Go TLS line on darwin only", () => {
   const loop = /Loopback services .* reachable directly/;
   const listens = /A server you start within a command listens for real/;

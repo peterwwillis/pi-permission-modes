@@ -267,6 +267,10 @@
             "allowNestedUserNamespaces": {
               "type": "boolean",
               "description": "Let a sandboxed command create user and mount namespaces of its own, which Chromium and Electron (Playwright, Puppeteer), rootless podman and buildah, and unshare -r need. Widens the kernel attack surface available to a sandboxed process."
+            },
+            "allowAllUnixSockets": {
+              "type": "boolean",
+              "description": "Let every sandboxed command connect to every Unix socket the user can access (1Password desktop support, ssh-agent, D-Bus and desktop services, Docker socket) by skipping the runtime's Unix-socket seccomp filter. The runtime also skips its seccomp helper, so the Linux write-violation observer and the seccomp namespace restriction are not active; it unblocks VM sockets (AF_VSOCK) too. Membership in the docker group makes this root-equivalent. Use only in an explicit custom mode, never in stock Build; apps still need ordinary writable state paths."
             }
           }
         }
