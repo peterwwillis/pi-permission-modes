@@ -28,6 +28,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   workflow plans outside the protected `npm-release` environment so these
   pushes finish without an approval prompt.
 
+### Fixed
+- macOS-only `/private` and `/private/tmp` paths are no longer treated as
+  unblockable system paths or runtime in-bounds temp paths on Linux: on Linux
+  `/private/tmp` can be session-blocked, and `/private/tmp/claude` is not
+  treated as an in-bounds runtime temp directory.
+
 ## [2.8.0]
 
 ### Added

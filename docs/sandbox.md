@@ -215,7 +215,7 @@ session directory kept:
 - `/sandbox` shows `Scratch dir: <path>` (or `(none)` when creation failed).
 - Background shells keep their files under `<scratch>/shells/<id>/`
   ([shells.md](shells.md#background-shells)). Auto mode writes its verdict log
-  to `<scratch>/verdicts.log` ([modes.md, Auto mode](modes.md#auto-mode)).
+  to `<scratch>/verdicts.log` ([auto.md, Auto mode](auto.md#auto-mode)).
   On Linux, `inbound.cjs` is written once per session under the scratch
   directory for background-shell port relaying.
 
