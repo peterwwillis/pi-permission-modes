@@ -115,7 +115,8 @@ detected even through wrappers and `bash -c` scripts) prompts, and runs
 **unsandboxed** once you approve it; `edit`/`write` to **protected paths**
 (`.git/`, `.env`, dotfiles, ...) are hard-blocked. When the sandbox is
 unavailable, the sandboxed modes show `(!) <reason>` in the footer and
-in-project `bash` **prompts** instead - you are never silently unprotected.
+in-project `bash` **prompts** instead; in a classifier mode such as Auto, the
+classifier still judges the ask first. You are never silently unprotected.
 
 ### At a glance
 
@@ -233,9 +234,10 @@ Modes are data, layered in this order:
 
 A mode has a `sandbox` block (what bash may read, write and reach) and a
 `permission` block (an `allow` / `ask` / `deny` per tool, as a single action
-or a glob map). A redefined mode keeps every stock field you leave out, and
-a block you set replaces the stock block whole. A global config that gives
-Build its own network allowlist and asks before every `rm`:
+or a glob map). A redefined mode keeps every stock field you leave out. The
+values you set replace the stock values (lists replace wholesale), and groups
+still compose with the mode's own fields last (see Groups below). A global
+config that gives Build its own network allowlist and asks before every `rm`:
 
 ```jsonc
 {
@@ -275,10 +277,12 @@ config, never from a project overlay.
 
 ### Groups (`groups` + `extends`)
 
-Shared blocks live once in a top-level `groups` map (same vocabulary as a
-mode, all optional); each mode composes them via `extends` (in order, later
-groups win, the mode's own fields win over all). Groups may themselves extend
-other groups. Declaring `extends` resets the group vocabulary for that mode
+Shared blocks live once in a top-level `groups` map (the content fields of a
+mode, all optional: `systemPrompt`, `injectSandboxInfo`, `sandbox`,
+`permission`, `hideTools`, `bypassProtectedPaths`, and `extends`); each mode
+composes them via `extends` (in order, later groups win, the mode's own fields
+win over all). Groups may themselves extend other groups. Declaring `extends`
+resets the group vocabulary for that mode
 (the groups supply it); an empty list (`"extends": []`) detaches the mode
 onto its own fields (missing sandbox/permission fall back to safe defaults
 with a warning instead of dropping the mode).
