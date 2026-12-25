@@ -608,7 +608,7 @@ test("simpleCommandHead: accepts one plain simple command and rejects every chai
   assert.equal(simpleCommandHead(program(node("command", "'docker'", [node("command_name", "'docker'", [node("raw_string", "'docker'")])]))), undefined);
 });
 
-test("matchesUnsandboxedCommandHead: exact names/paths only; wrappers, shells, interpreters and privilege never match", () => {
+test("matchesUnsandboxedCommandHead: exact names/paths only; any listed head matches, compiled or interpreted", () => {
   assert.ok(matchesUnsandboxedCommandHead("docker", ["docker"]));
   assert.ok(matchesUnsandboxedCommandHead("docker", ["/usr/bin/other", "docker"]));
   assert.ok(!matchesUnsandboxedCommandHead("./docker", ["docker"]));
@@ -618,9 +618,9 @@ test("matchesUnsandboxedCommandHead: exact names/paths only; wrappers, shells, i
   assert.ok(!matchesUnsandboxedCommandHead("/tmp/docker", ["/usr/bin/docker"]));
   assert.ok(matchesUnsandboxedCommandHead("~/bin/docker", ["~/bin/docker"]));
   assert.ok(!matchesUnsandboxedCommandHead("./docker", ["./docker"])); // relative path entries are not accepted
-  // Even if listed, dangerous heads are refused.
-  for (const [head, entry] of [["env", "env"], ["time", "time"], ["xargs", "xargs"], ["bash", "bash"], ["python3", "python3"], ["sudo", "sudo"], ["/usr/bin/sudo", "/usr/bin/sudo"]] as const) {
-    assert.ok(!matchesUnsandboxedCommandHead(head, [entry]), `${head} must not match`);
+  // Any explicitly listed command is allowed, including wrappers and interpreters.
+  for (const [head, entry] of [["env", "env"], ["time", "time"], ["xargs", "xargs"], ["bash", "bash"], ["sh", "sh"], ["python3", "python3"], ["node", "node"], ["sudo", "sudo"], ["/usr/bin/sudo", "/usr/bin/sudo"]] as const) {
+    assert.ok(matchesUnsandboxedCommandHead(head, [entry]), `${head} must match when listed`);
   }
 });
 
@@ -633,6 +633,11 @@ test("analyzeBash: approved unsandboxed commands match only exact single simple 
     ["docker ps", ["docker"]],
     ["/usr/bin/docker ps", ["/usr/bin/docker"]],
     ["~/bin/docker", ["~/bin/docker"]],
+    ["python3 script.py", ["python3"]],
+    ["node app.js", ["node"]],
+    ["bash -c true", ["bash"]],
+    ["env docker", ["env"]],
+    ["sudo id", ["sudo"]],
   ];
   for (const [cmd, entries] of yes) {
     assert.equal((await analyzeBash(cmd, root, [], {}, entries)).approvedUnsandboxed, true, cmd);
@@ -661,9 +666,6 @@ test("analyzeBash: approved unsandboxed commands match only exact single simple 
     ["docker <<EOF\nx\nEOF", ["docker"]],
     ["dock*", ["docker"]],
     ["$CMD", ["docker"]],
-    ["env docker", ["env"]],
-    ["bash -c true", ["bash"]],
-    ["sudo id", ["sudo"]],
   ];
   for (const [cmd, entries] of no) {
     assert.equal((await analyzeBash(cmd, root, [], {}, entries)).approvedUnsandboxed, false, cmd);

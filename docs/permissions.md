@@ -171,7 +171,7 @@ command whose head is explicitly listed in the global-only
 normal `bash` policy still applies first (`deny` blocks, `ask` prompts as a
 normal policy ask, `allow` runs unsandboxed without the escape or
 sandbox-unavailable prompt). Chains, pipes, redirects, substitutions,
-wrappers, assignments and path-spoofed heads do not qualify
+assignments and path-spoofed heads do not qualify
 ([sandbox.md, Unsandboxed commands](sandbox.md#unsandboxed-commands)).
 
 ### Policy and sandbox together

@@ -363,10 +363,10 @@ path separator, so `./docker`, `/tmp/docker` and a path-spoofed copy do not
 match. Entries with `/` match that exact absolute or `~`-expanded head path. Any
 chain (`&&`, `||`, `;`), pipe, subshell, command or process substitution,
 backtick, heredoc, redirection, leading `NAME=value` assignment, glob,
-variable in the head, or wrapper (`env`, `sudo`, `time`, `xargs`, `bash -c`,
-...) makes the line ineligible; unknown or unparseable commands do not
-qualify. Wrappers, shells, interpreters and privilege escalation are never
-allowed through this list even if an entry names them.
+variable in the head, or unknown/unparseable line makes the command
+ineligible. The head is matched exactly: `env docker` matches `env`, not
+`docker`. Any listed command is allowed, whether it is a compiled program or
+an interpreted program (`sh`, `bash`, `python3`, `node`, ...).
 
 This bypasses only the OS sandbox. The normal `bash` policy applies first:
 `deny` blocks the command, `ask` prompts as a normal policy ask (and runs it
@@ -377,10 +377,10 @@ bypass.
 
 The security trade-off is deliberate: every listed entry runs with your full
 user rights, outside every sandbox boundary (filesystem, network and kernel
-restrictions). List only exact binaries you trust for that, never a shell or
-script interpreter (`sh`, `bash`, `python`, `node`, ...), and never anything
+restrictions). List only exact commands you trust for that, and never anything
 the sandbox can write to or replace: a writable program is a way to turn the
-entry into arbitrary commands. The list is global config only; a project
+entry into arbitrary commands. A shell, interpreter or wrapper entry lets it
+run other commands unsandboxed. The list is global config only; a project
 config may remove entries, never add one. `/sandbox` lists the entries.
 
 ## Unix sockets

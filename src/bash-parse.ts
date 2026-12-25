@@ -719,31 +719,16 @@ const UNSANDBOXED_UNSAFE_NODES = new Set([
 /** Characters forbidden in an approved unsandboxed command head (shell metacharacters, quotes, expansions, whitespace). */
 const UNSANDBOXED_HEAD_UNSAFE = /[$`*?[\]{}'"\\\s;&|<>()]/;
 
-/** Command heads that are wrappers, shells, interpreters or privilege escalation; never silently unsandboxed. */
-const UNSANDBOXED_INTERPRETERS = new Set([
-  "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "ash",
-  "python", "python2", "python3", "pypy", "pypy3",
-  "node", "nodejs", "deno", "bun", "perl", "ruby", "php", "lua", "luajit",
-  "awk", "gawk", "mawk", "nawk", "tclsh", "wish", "expect", "osascript", "powershell", "pwsh", "cmd",
-  "eval", "source", ".", "busybox",
-]);
-
 function containsUnsafeNode(node: SyntaxNodeLike): boolean {
   if (UNSANDBOXED_UNSAFE_NODES.has(node.type)) return true;
   return (node.children ?? []).some(containsUnsafeNode);
 }
 
-/** True when the head is safe and not a wrapper/shell/interpreter/privilege command. */
+/** True when the head is a plain command name or absolute/~ path (no metacharacters). */
 function safeUnsandboxedHead(head: string): boolean {
   if (!head || head === "~" || UNSANDBOXED_HEAD_UNSAFE.test(head)) return false;
   if (head.includes("~") && !head.startsWith("~/")) return false;
-  const base = path.posix.basename(head);
-  if (!base) return false;
-  if (WRAPPER_COMMANDS.has(base) || SHELL_COMMANDS.has(base)) return false;
-  if (Object.hasOwn(EXEC_FLAG_COMMANDS, base)) return false;
-  if (UNSANDBOXED_INTERPRETERS.has(base.toLowerCase())) return false;
-  if (PRIVILEGE_RE.test(base)) return false;
-  return true;
+  return !!path.posix.basename(head);
 }
 
 /**
@@ -776,8 +761,8 @@ export function simpleCommandHead(root: SyntaxNodeLike): string | undefined {
 /**
  * True when a command head exactly matches a `sandbox.unsandboxedCommands`
  * entry: entries without `/` match only a head with no path separator;
- * entries with `/` match the exact absolute/`~`-expanded head path. Wrappers,
- * shells, interpreters and privilege commands never match, even if listed.
+ * entries with `/` match the exact absolute/`~`-expanded head path. Any listed
+ * command head is allowed, whether compiled or interpreted.
  */
 export function matchesUnsandboxedCommandHead(head: string, entries: readonly string[]): boolean {
   if (!safeUnsandboxedHead(head)) return false;

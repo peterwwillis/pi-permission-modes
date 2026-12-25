@@ -32,11 +32,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sandbox-blocked resource (such as a local Unix socket). The normal bash
   policy still applies first (`deny` blocks, `ask` prompts, `allow` passes
   without the generic escape/sandbox-unavailable prompt). Chains, pipes,
-  redirects, substitutions, assignments, wrappers, globs, variables and
-  path-spoofed heads never qualify, and shells, interpreters, wrappers and
-  privilege escalation are refused. A project config may remove entries,
-  never add them. Entries run with full user rights, so list only trusted
-  binaries that the sandbox cannot write to.
+  redirects, substitutions, assignments, globs, variables and path-spoofed
+  heads never qualify. Any listed command is allowed, whether compiled or
+  interpreted. A project config may remove entries, never add them. Entries
+  run with full user rights, so list only trusted commands the sandbox cannot
+  write to.
 
 ### Changed
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`

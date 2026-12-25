@@ -242,7 +242,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Commands explicitly allowed to run without the OS sandbox, still subject to the normal bash policy (deny blocks, ask prompts, allow passes). Only a single simple command whose command name matches an entry exactly qualifies; arguments are allowed (the match is on the command head only; entries without / match a bare command name with no path separator, entries with / match that exact absolute or ~-expanded path). Chains, pipes, redirects, substitutions, wrappers, assignments, globs and variable heads never qualify. Global config only; a project may remove entries, never add. Entries run with full user rights: never list shells, interpreters or anything writable by the sandbox."
+          "description": "Commands explicitly allowed to run without the OS sandbox, still subject to the normal bash policy (deny blocks, ask prompts, allow passes). Only a single simple command whose command name matches an entry exactly qualifies; arguments are allowed (the match is on the command head only; entries without / match a bare command name with no path separator, entries with / match that exact absolute or ~-expanded path). Chains, pipes, redirects, substitutions, assignments, globs and variable heads never qualify. Any listed command is allowed, whether compiled or interpreted. Global config only; a project may remove entries, never add. Entries run with full user rights: list only trusted commands, never anything writable by the sandbox."
         },
         "allowUnixSockets": {
           "type": "array",
