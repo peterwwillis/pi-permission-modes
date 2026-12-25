@@ -98,7 +98,11 @@ The boundary (project directory) has read-only exceptions:
 - the mode's sandbox-writable directories
 - this extension's shipped `docs/`
 - pi's own docs, examples and README (pi names them by absolute path in its prompt).
-Reading them is not an out-of-project access and does not prompt; writing to them still does.
+Reading them is not an out-of-project access and does not prompt; writing to
+them still does. On Linux the runtime's hardcoded `/tmp/claude` is not an
+exception: paths there prompt as outside the project (on macOS the runtime's
+temp dirs keep their previous in-bounds behavior;
+[sandbox.md, Temp directories per platform](sandbox.md#temp-directories-per-platform)).
 
 ### Why the directional surfaces are needed
 

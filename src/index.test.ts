@@ -568,6 +568,26 @@ test("sandbox-writable temp dirs are in-bounds: no 'outside project' prompt, no 
   }
 });
 
+test("on Linux the runtime's /tmp/claude is not an in-bounds prompt root", { skip: process.platform === "linux" ? skip : "Linux-only behavior" }, async () => {
+  const h = await setup();
+  try {
+    // Whether or not the host has a real, foreign-owned or symlinked
+    // /tmp/claude, the prompt layer treats paths there as outside the project.
+    for (const p of ["/tmp/claude/out.txt", "/private/tmp/claude/out.txt"]) {
+      h.ctx.answers.push("Deny");
+      assert.equal((await h.call("read", { path: p }))?.block, true, p);
+      assert.match(h.ctx.prompts.at(-1)?.title ?? "", /Outside project/, p);
+    }
+    const prompts = h.ctx.prompts.length;
+    h.ctx.answers.push("Deny");
+    await h.call("bash", { command: "cat /tmp/claude/out.txt" });
+    assert.equal(h.ctx.prompts.length, prompts + 1);
+    assert.match(h.ctx.prompts.at(-1)?.title ?? "", /path outside project: \/tmp\/claude\/out\.txt/);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("session scratch dir: created per session, TMPDIR, in-bounds, advertised, stale siblings swept", { skip }, async () => {
   // Plant a stale and a fresh sibling BEFORE the session starts.
   const base = mkdtempSync(path.join(tmpdir(), "perm-scratch-e2e-"));

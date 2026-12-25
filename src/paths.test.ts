@@ -197,19 +197,41 @@ test("isOutside: extra in-bounds roots (sandbox-writable dirs) are not outside",
   }
 });
 
-test("sandboxAllowedRoots: allowWrite resolved to absolute roots + the runtime temp dir", () => {
+test("sandboxAllowedRoots: allowWrite resolved to absolute roots + runtime temp dirs where trusted", () => {
   const home = os.homedir();
   const roots = sandboxAllowedRoots(ROOT, { enabled: true, writable: true, allowWrite: [".", "/tmp", "~/scratch", "build/*"] }, "linux");
-  assert.deepEqual(roots, [ROOT, "/tmp", `${home}/scratch`, "/tmp/claude"]); // glob entry skipped
+  assert.deepEqual(roots, [ROOT, "/tmp", `${home}/scratch`]); // glob entry skipped
   // Non-sandboxing mode: no bounds (allowWrite is meaningless there).
   assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: false, writable: true, allowWrite: ["/tmp"] }, "linux"), []);
   // Read-only sandbox (Plan) keeps its roots: reads there are fine, writes fail in the sandbox as in-project.
   assert.ok(sandboxAllowedRoots(ROOT, { enabled: true, writable: false, allowWrite: ["/tmp"] }, "linux").includes("/tmp"));
-  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: true, writable: true }, "linux"), ["/tmp/claude"]);
+  assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: true, writable: true }, "linux"), []);
   assert.deepEqual(sandboxAllowedRoots(ROOT, { enabled: true, writable: true }, "darwin"), ["/tmp/claude", "/private/tmp/claude"]);
   assert.deepEqual(sandboxRuntimeTmpPaths("darwin"), ["/tmp/claude", "/private/tmp/claude"]);
-  assert.deepEqual(sandboxRuntimeTmpPaths("linux"), ["/tmp/claude"]);
+  assert.deepEqual(sandboxRuntimeTmpPaths("linux"), []);
   assert.deepEqual(sandboxRuntimeTmpPaths("win32"), ["/tmp/claude"]);
+});
+
+test("sandboxAllowedRoots: on Linux the runtime's /tmp/claude is not an in-bounds root", () => {
+  // The runtime still allows writes to /tmp/claude, but the Linux prompt layer
+  // must not trust it: /tmp is world-writable, so another user or host process
+  // can pre-create it as a symlink (e.g. -> ~/.ssh) or as a foreign-owned dir.
+  // This is checked without touching /tmp/claude on the host: the function
+  // does no filesystem inspection of the runtime path and simply never adds it.
+  const bounds = sandboxAllowedRoots(ROOT, { enabled: true, writable: true, allowWrite: [".", "/tmp/pi"] }, "linux");
+  assert.deepEqual(bounds, [ROOT, "/tmp/pi"]);
+  for (const p of ["/tmp/claude", "/tmp/claude/out.txt", "/private/tmp/claude", "/private/tmp/claude/out.txt"]) {
+    assert.ok(!bounds.some((b) => b === p || p.startsWith(`${b}/`)), `not in bounds: ${p}`);
+    assert.equal(isOutside(ROOT, p, bounds), true, p);
+  }
+  // Normal project and session scratch behavior is unchanged.
+  assert.equal(isOutside(ROOT, "src/app.ts", bounds), false);
+  assert.equal(isOutside(ROOT, "/tmp/pi/sess/notes.txt", bounds), false);
+});
+
+test("sandboxAllowedRoots: macOS keeps the runtime's temp dirs in-bounds", () => {
+  const bounds = sandboxAllowedRoots(ROOT, { enabled: true, writable: true, allowWrite: ["."] }, "darwin");
+  assert.deepEqual(bounds, [ROOT, "/tmp/claude", "/private/tmp/claude"]);
 });
 
 test("bashPathEscapes: an in-project symlink to an outside EXECUTABLE is not an escape (venv python)", () => {

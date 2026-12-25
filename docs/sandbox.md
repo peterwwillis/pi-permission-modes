@@ -51,7 +51,7 @@ what a project config may do with the key
 |---|---|---|---|---|
 | `enabled` | boolean | true (false in YOLO) | Run bash inside the OS sandbox. `false` runs it unsandboxed; the mode's bash policy still applies | cannot change |
 | `writable` | boolean | true (false in Plan) | `false` makes the sandbox read-only: writes fail everywhere, including the project. The session scratch directory stays writable | may set `false` |
-| `allowWrite` | string[] | `[".", "/tmp/pi"]` | Writable roots. `.` is the project. The session scratch directory and the runtime's `/tmp/claude` are always added | may remove entries |
+| `allowWrite` | string[] | `[".", "/tmp/pi"]` | Writable roots. `.` is the project. The session scratch directory and (except on Linux) the runtime's temp dirs are always added | may remove entries |
 | `denyWrite` | string[] | `[]` | Write-denied paths. A `denyWrite` entry wins over `allowWrite` however the two are nested (a project under a denied home is read-only) | may add entries |
 | `denyRead` | string[] | credential paths, see below | Unreadable inside the sandbox. Linux masks a file with `/dev/null` and a directory with an empty tmpfs; macOS returns a permission error | may add entries |
 | `allowRead` | string[] | `[]` | Readable again inside a `denyRead` region (deny-then-allow; [Strict home](#strict-home)). A more specific `denyRead` or a session block inside a carve-out still wins | may remove entries |
@@ -73,7 +73,16 @@ The stock `denyRead` list: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`,
 
 The runtime has write paths of its own that no config removes: `/tmp/claude`,
 `~/.npm/_logs`, `~/.claude/debug`, and on macOS the user's `$TMPDIR` under
-`/var/folders`. Only `/tmp/claude` counts as in-bounds for the prompt layer.
+`/var/folders`. On Linux, none of them counts as in-bounds for the prompt
+layer. In particular the extension does **not** trust the hardcoded
+`/tmp/claude` on Linux: `/tmp` is world-writable, so another local user or
+host process can pre-create it as a symlink (for example to `~/.ssh`) or as a
+directory they own
+([Temp directories per platform](#temp-directories-per-platform)). The
+extension sets `CLAUDE_CODE_TMPDIR`, `CLAUDE_TMPDIR` and `TMPDIR` to the
+session scratch directory, so it does not need `/tmp/claude`. On macOS the
+runtime's `/tmp/claude` and `/private/tmp/claude` keep their previous
+in-bounds behavior.
 
 ## How a profile reaches the runtime
 
@@ -224,9 +233,21 @@ session directory kept:
 ## Temp directories per platform
 
 The runtime always allows writes to its own `/tmp/claude`. On macOS `/tmp`
-is `/private/tmp` and both spellings are handled. The per-user macOS temp
-dir under `/var/folders` is not writable; `TMPDIR` inside sandboxed bash
-points at the session scratch directory instead.
+is `/private/tmp` and both spellings are handled. On Linux the extension
+deliberately does not treat `/tmp/claude` as an in-bounds root for the prompt
+layer. `/tmp` is world-writable, so another local user or host process can
+pre-create `/tmp/claude` as a symlink to a credential directory (which would
+make that target count as in-bounds and bypass outside-project prompts for
+the unsandboxed file tools) or as a directory they own (whose files could be
+read or tampered with). Because `CLAUDE_CODE_TMPDIR`, `CLAUDE_TMPDIR` and
+`TMPDIR` point at the session scratch directory, no extension feature needs
+`/tmp/claude`. On Linux a file tool or bash command touching a path under
+`/tmp/claude` prompts as outside the project unless a mode explicitly names
+that path in `allowWrite`. On macOS the runtime's `/tmp/claude` and
+`/private/tmp/claude` keep their previous in-bounds behavior.
+
+The per-user macOS temp dir under `/var/folders` is not writable; `TMPDIR`
+inside sandboxed bash points at the session scratch directory instead.
 
 A tool that hardcodes `/tmp` and ignores `TMPDIR` fails silently inside the
 sandbox (the kernel denies the write, no prompt). Add `/tmp` to the mode's

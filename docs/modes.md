@@ -63,9 +63,11 @@ In every mode except YOLO:
   prompts and runs unsandboxed once you approve it;
 - `edit` and `write` to protected paths are hard-blocked
   ([permissions.md, Protected paths](permissions.md#protected-paths));
-- the sandbox-writable directories (`allowWrite`, the session's scratch
-  directory, the runtime's `/tmp/claude`) count as in-bounds: a temp file
-  there is not an escape.
+- the sandbox-writable directories (`allowWrite` and the session's scratch
+  directory) count as in-bounds: a temp file there is not an escape. On Linux
+  the runtime's hardcoded `/tmp/claude` is not counted as in-bounds; on macOS
+  the runtime's temp dirs keep their previous behavior
+  ([sandbox.md, Temp directories per platform](sandbox.md#temp-directories-per-platform)).
 
 All sandboxed modes share the same `denyRead` list (credential files and
 pi's own `auth.json` and `oauth.json`) and the same network allowlist

@@ -230,14 +230,25 @@ export function displayPath(p: string): string {
 }
 
 /**
- * Temp dir the sandbox runtime allows writes to unconditionally, on top of a
+ * Temp dirs the sandbox runtime allows writes to unconditionally, on top of a
  * profile's `allowWrite` (it also points TMPDIR there inside sandboxed
  * commands; macOS canonicalizes /tmp to /private/tmp). Its other built-ins
  * (~/.npm/_logs, ~/.claude/debug) stay prompt-gated — nothing targets them
  * deliberately. The /private spelling exists only on macOS: on Linux
  * /private/tmp is ordinary user data, not a runtime temp dir.
+ *
+ * On Linux `/tmp` is world-writable, so another local user or host process can
+ * pre-create `/tmp/claude` as a symlink (making its target, e.g. `~/.ssh`,
+ * count as in-bounds and bypass outside-project prompts for the unsandboxed
+ * file tools) or as a foreign-owned directory (writes inside the sandbox
+ * could be read or tampered with). This extension already points
+ * `CLAUDE_CODE_TMPDIR`, `CLAUDE_TMPDIR` and `TMPDIR` at the per-session
+ * scratch directory, so Linux does not add the runtime path as an in-bounds
+ * root; a command or file tool that touches it prompts like any other escape.
+ * Other platforms keep the runtime temp paths as before.
  */
 export function sandboxRuntimeTmpPaths(platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === "linux") return [];
   return platform === "darwin" ? ["/tmp/claude", "/private/tmp/claude"] : ["/tmp/claude"];
 }
 
@@ -245,9 +256,11 @@ export function sandboxRuntimeTmpPaths(platform: NodeJS.Platform = process.platf
  * The directories a sandboxed mode lets bash write to, as absolute paths: the
  * profile's `allowWrite` entries (`.`/relative resolved against `root`,
  * `~`/`$HOME` expanded, glob entries skipped — the Linux runtime drops those
- * too) plus the runtime's own temp dir. They are the extra in-bounds roots for
- * the bash escape detector and the file-tool project boundary, so `/tmp/...`
- * stops prompting as "outside project" while the sandbox permits it anyway.
+ * too) plus the runtime's own temp dirs where trusted (see
+ * `sandboxRuntimeTmpPaths`). They are the extra in-bounds roots for the bash
+ * escape detector and the file-tool project boundary, so `/tmp/...` stops
+ * prompting as "outside project" while the sandbox permits it anyway.
+ *
  * Empty when the mode doesn't sandbox (`enabled:false`): its `allowWrite` is
  * then meaningless and the mode's `external_directory` policy alone applies.
  * `writable:false` (Plan) still counts — reads there are fine and the sandbox

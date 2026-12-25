@@ -33,6 +33,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   only trusted commands the sandbox cannot write to
   ([docs/sandbox.md](docs/sandbox.md#unsandboxed-commands)).
 
+### Security
+- **Linux: the sandbox runtime's hardcoded `/tmp/claude` is no longer treated
+  as an in-bounds prompt root.** `/tmp` is world-writable, so another local
+  user or host process can pre-create `/tmp/claude` as a symlink (for example
+  to `~/.ssh`) or as a foreign-owned directory. Because `isOutside()`
+  canonicalizes bound roots, a symlinked `/tmp/claude` made its target count
+  as in-bounds and bypassed outside-project prompts for the unsandboxed file
+  tools; a foreign-owned real directory was writable inside the sandbox and
+  its files could be exposed or tampered with. The extension already sets
+  `CLAUDE_CODE_TMPDIR`, `CLAUDE_TMPDIR` and `TMPDIR` to the per-session
+  scratch directory, so on Linux the runtime temp paths are removed from
+  `sandboxAllowedRoots()` and the prompt bounds. A file tool or bash command
+  that touches `/tmp/claude` on Linux now prompts as outside the project
+  unless a mode's `allowWrite` explicitly names it. macOS and other platforms
+  keep the previous behavior (`/tmp/claude` and, on macOS,
+  `/private/tmp/claude` stay in-bounds). Documented in `docs/sandbox.md`,
+  `docs/permissions.md`, `docs/modes.md` and `SECURITY.md`.
+
 ### Changed
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`
   2.7.2 and that this fork's versions from 2.8.0 onward do not track upstream

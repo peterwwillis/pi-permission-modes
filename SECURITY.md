@@ -296,9 +296,11 @@ the switch for one mode only where that is not offered.
 ### Files, temp directories and the scratch directory
 
 **Sandbox-writable directories are in-bounds, and shared.** A path under the
-active profile's `allowWrite` (`/tmp/pi` by default), the session's scratch
-directory, or the runtime's own `/tmp/claude` is *not* treated as an escape:
-no prompt, and the command stays sandboxed.
+active profile's `allowWrite` (`/tmp/pi` by default) or the session's scratch
+directory is *not* treated as an escape: no prompt, and the command stays
+sandboxed. On Linux the runtime's hardcoded `/tmp/claude` is deliberately not
+in-bounds (see below); on macOS the runtime's `/tmp/claude` and
+`/private/tmp/claude` keep their previous in-bounds behavior.
 
 Everything the agent writes there is plain user-owned data on a
 world-readable `/tmp`. The `/tmp/pi` base is sticky and world-writable like
@@ -320,9 +322,18 @@ unconditionally allows writes to:
 - `~/.claude/debug`;
 - on macOS, the user's `$TMPDIR` under `/var/folders/...`.
 
-These are not in your config and cannot be removed from it. Only
-`/tmp/claude` is treated as in-bounds by the prompt layer; the others still
-prompt.
+These are not in your config and cannot be removed from it. On Linux none of
+them is treated as in-bounds by the prompt layer: each still prompts as
+outside the project. On Linux `/tmp/claude` must not be trusted as an
+in-bounds root: `/tmp` is world-writable, so another local user or host
+process can pre-create it as a symlink (for example to `~/.ssh`, which would
+then canonicalize as in-bounds and bypass outside-project prompts for the
+unsandboxed file tools) or as a foreign-owned directory (whose files could be
+read or tampered with inside the sandbox). The extension points
+`CLAUDE_CODE_TMPDIR`, `CLAUDE_TMPDIR` and `TMPDIR` at the session scratch
+directory, so no extension feature needs `/tmp/claude`. On macOS the
+runtime's `/tmp/claude` and `/private/tmp/claude` keep their previous
+in-bounds behavior.
 
 **Temp-dir narrowing is enforced on Linux and Windows, partial on macOS.**
 
