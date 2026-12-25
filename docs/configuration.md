@@ -195,7 +195,7 @@ until the shipped defaults change again.
         "denyWrite": [],
         "network": { "allowedDomains": ["github.com", "*.github.com"], "deniedDomains": [] },
         "askOnBlockedHost": true,       // live prompt for hosts outside the allowlist (false = silent deny)
-        "unsandboxedCommands": []        // single simple commands allowed outside the OS sandbox (global only)
+        "unsandboxedCommands": []       // single simple commands allowed outside the OS sandbox (global only)
       },
       "permission": {
         "path": { "*": "allow", "*.env": "deny" },  // cross-cutting gate (deny overrides per-tool allow)

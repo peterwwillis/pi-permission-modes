@@ -167,15 +167,12 @@ export interface SandboxProfile {
    */
   insideRoots?: string[];
   /**
-   * Commands explicitly allowed to run WITHOUT the OS sandbox (still subject
-   * to the normal bash policy: deny blocks, ask prompts, allow passes). Only a
-   * single simple command whose command name matches an entry exactly
-   * qualifies; arguments are allowed (the match is on the command head only),
-   * while chains, pipes, redirects, substitutions, assignments and
-   * path-spoofed heads never do. Any listed command is allowed, whether
-   * compiled or interpreted. Global config only; a project may remove entries,
-   * never add. Entries run with full user rights: list only trusted commands,
-   * never anything the sandbox can write to.
+   * Single simple commands whose command head exactly matches an entry may
+   * run WITHOUT the OS sandbox; the normal bash policy still applies (deny
+   * blocks, ask prompts, allow passes). Global config only; a project may
+   * remove entries, never add. Entries run with full user rights: list only
+   * trusted commands, never anything the sandbox can write to. Details:
+   * docs/sandbox.md#unsandboxed-commands.
    */
   unsandboxedCommands?: string[];
   /**

@@ -2027,9 +2027,9 @@ export default async function (pi: ExtensionAPI) {
       // A command no layer matches falls back to "ask" (see decideBashChain).
       const decision =
         analysis.commands.length > 0 ? decideBashChainDetailed(m, analysis.commands) : decideDetailed(m, "bash", command);
-      const gate = bashGate(decision.action, analysis.outsideReason, m.sandbox.enabled, sandbox.ready, decision.reason, analysis.approvedUnsandboxed);
+      const gate = bashGate(decision.action, analysis.outsideReason, m.sandbox.enabled, sandbox.ready, decision.reason, analysis.configuredUnsandboxed);
       if (gate.kind === "block") return { block: true, reason: gate.reason };
-      if (gate.kind === "allow" && analysis.approvedUnsandboxed) approvedUnsandboxed.add(event.toolCallId);
+      if (gate.kind === "allow" && analysis.configuredUnsandboxed) approvedUnsandboxed.add(event.toolCallId);
       if (gate.kind === "prompt") {
         // Session approvals are keyed on the extracted command names, and ALL
         // names in a chain must be granted for it to pass silently - "allow git

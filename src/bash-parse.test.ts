@@ -640,7 +640,7 @@ test("analyzeBash: approved unsandboxed commands match only exact single simple 
     ["sudo id", ["sudo"]],
   ];
   for (const [cmd, entries] of yes) {
-    assert.equal((await analyzeBash(cmd, root, [], {}, entries)).approvedUnsandboxed, true, cmd);
+    assert.equal((await analyzeBash(cmd, root, [], {}, entries)).configuredUnsandboxed, true, cmd);
   }
   const no: [string, string[]][] = [
     ["./docker", ["docker"]],
@@ -668,6 +668,6 @@ test("analyzeBash: approved unsandboxed commands match only exact single simple 
     ["$CMD", ["docker"]],
   ];
   for (const [cmd, entries] of no) {
-    assert.equal((await analyzeBash(cmd, root, [], {}, entries)).approvedUnsandboxed, false, cmd);
+    assert.equal((await analyzeBash(cmd, root, [], {}, entries)).configuredUnsandboxed, false, cmd);
   }
 });

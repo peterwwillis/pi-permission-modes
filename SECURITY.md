@@ -156,21 +156,13 @@ as fully trusted.
 
 **Approved unsandboxed commands bypass the OS sandbox on purpose.**
 `sandbox.unsandboxedCommands` is a global-config-only list (a project may
-remove entries, never add one) of single simple commands whose command name
-matches an entry exactly (arguments are allowed); they may run without the
-OS sandbox, while the normal bash policy still decides first (`deny` blocks,
-`ask` prompts, `allow` passes). It is intended for a narrow local tool that
-needs a resource the sandbox refuses (a CLI's Unix socket, say). Only a
-single simple command head qualifies: chains, pipes, redirects,
-substitutions, assignments, globs, variables and path-spoofed heads are
-rejected. Any listed command is allowed, including shells, interpreters,
-wrappers and privilege escalation commands. The bypass covers only that
-matched command, never other commands in a chain. Every entry runs with your
-full user rights outside all sandbox confinement (filesystem, network and
-kernel restrictions), so list only exact trusted commands, and never anything
-the sandbox can write to or replace - a writable program turns the entry into
-arbitrary commands. A shell, interpreter or wrapper entry lets it run other
-commands unsandboxed. Keep the list as short as possible
+remove entries, never add one) of single simple commands whose command head
+matches an entry exactly; they may run without the OS sandbox, while the
+normal bash policy still decides first. Any listed command is allowed,
+including shells, interpreters, wrappers and privilege escalation commands.
+Every entry runs with your full user rights outside all sandbox confinement,
+so list only exact trusted commands, and never anything the sandbox can
+write to or replace
 ([docs/sandbox.md, Unsandboxed commands](docs/sandbox.md#unsandboxed-commands)).
 
 **Sandbox and policy are independent.** A mode with `sandbox.enabled: false`

@@ -49,7 +49,7 @@ test("bashGate: deny blocks regardless of sandbox state", () => {
   assert.equal(bashGate("deny", undefined, true, true, undefined, true).kind, "block");
 });
 
-test("bashGate: approved unsandboxed command bypasses only the sandbox; policy allow/ask/deny still applies", () => {
+test("bashGate: configured unsandboxed command bypasses only the sandbox; policy allow/ask/deny still applies", () => {
   // allow: runs unsandboxed without escape or sandbox-unavailable prompt.
   assert.equal(bashGate("allow", undefined, true, true, undefined, true).kind, "allow");
   assert.equal(bashGate("allow", undefined, true, false, undefined, true).kind, "allow");
