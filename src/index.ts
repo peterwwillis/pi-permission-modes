@@ -1290,7 +1290,9 @@ export default async function (pi: ExtensionAPI) {
       }
       if (sandbox.disabled) return ctx.ui.notify("Sandbox disabled via --no-sandbox", "info");
       if (!sandbox.ready) return ctx.ui.notify(`Sandbox unavailable: ${sandbox.warn ?? "unknown"}`, "warning");
-      const c = profileToConfig(effectiveSandbox(m));
+      const eff = effectiveSandbox(m);
+      const c = profileToConfig(eff);
+      const linuxAllSockets = c.network.allowAllUnixSockets ?? eff.linux?.allowAllUnixSockets;
       ctx.ui.notify(
         [
           `Sandbox: ACTIVE for ${m.label} (${m.sandbox.writable ? "project-writable" : "read-only"})`,
@@ -1336,7 +1338,7 @@ export default async function (pi: ExtensionAPI) {
             : []),
           ...(m.sandbox.linux || process.platform === "linux"
             ? [
-                `Linux options: allowNestedUserNamespaces ${c.allowNestedUserNamespaces ? "on" : "off"}${process.platform === "linux" ? "" : " (Linux only, no effect here)"}`,
+                `Linux options: allowNestedUserNamespaces ${c.allowNestedUserNamespaces ? "on" : "off"}, allowAllUnixSockets ${linuxAllSockets ? "on" : "off"}${process.platform === "linux" ? "" : " (Linux only, no effect here)"}`,
               ]
             : []),
           `Deny read:  ${c.filesystem?.denyRead?.join(", ") || "(none)"}`,

@@ -11,6 +11,7 @@ Linux:
 - [Bubblewrap namespaces](#bubblewrap-namespaces)
 - [Sandbox unavailable](#sandbox-unavailable)
 - [Nested sandboxes on Linux](#nested-sandboxes-on-linux)
+- [Unix sockets on Linux](#unix-sockets-on-linux)
 
 macOS:
 
@@ -190,6 +191,32 @@ Two ways out:
 The restriction needs the runtime's seccomp helper or a bubblewrap 0.8 or
 newer that is not setuid. Where neither applies, nothing limits namespaces
 and the runtime says so under `SRT_DEBUG=1`.
+
+## Unix sockets on Linux
+
+```
+socket: Operation not permitted
+connect: Operation not permitted
+Error: connect EPERM /run/user/1000/bus
+```
+
+Inside a sandboxed mode on Linux every `socket(AF_UNIX, ...)` call is
+refused, so any app that talks to a Unix socket fails: the 1Password CLI
+(desktop-app support), ssh-agent clients, D-Bus clients, and the Docker CLI.
+The path does not matter, and adding it to `allowWrite` or `allowRead` does
+not help; `sandbox.allowUnixSockets` is macOS only. macOS can filter sockets
+by path with that list, while Linux's seccomp filter cannot, so the only
+Linux option is the all-or-nothing switch below.
+
+The fix is the mode's `sandbox.linux.allowAllUnixSockets` switch (global
+config only; a project config may turn it off, never on), with the full cost
+described in [sandbox.md, Linux](sandbox.md#linux). It is an all-or-nothing
+opt-in: every sandboxed command can reach every Unix socket the user can
+access (1Password desktop support, the ssh-agent, D-Bus, the Docker
+socket), and it skips the runtime's seccomp helper. Use it only in an
+explicit custom mode, never in the stock Build mode. Apps still need their
+ordinary writable state paths; the 1Password CLI may need write access to
+its runtime pid file.
 
 ## Windows sandbox install
 

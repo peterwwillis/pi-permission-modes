@@ -7,6 +7,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Linux all-Unix-sockets opt-in (`sandbox.linux.allowAllUnixSockets`).**
+  Global-config-only boolean, off by default. When enabled on Linux it
+  forwards the runtime's `network.allowAllUnixSockets: true`, letting
+  sandboxed commands reach every Unix socket the user can access (1Password
+  desktop support, ssh-agent, D-Bus, the Docker socket) instead of failing
+  with EPERM. Project configs may only turn it off; the emitted runtime key
+  is gated to Linux so macOS socket protection is unchanged. The runtime
+  skips its seccomp helper while it is on, so the Linux write-violation
+  observer and the seccomp namespace restriction are not active. Docs
+  describe the security trade-off and recommend using it only in an explicit
+  custom mode, never in stock Build.
 - **Configurable scratch directory path.** Global config `scratch.dir` accepts
   either a fixed path (e.g. `~/.cache/tmp/pi-scratch`) or a template containing
   `{sessionId}` (e.g. `~/.cache/tmp/pi-{sessionId}`), expanding `~`/`$HOME` and

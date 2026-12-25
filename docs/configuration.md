@@ -109,7 +109,7 @@ and `applyProject`).
 - `askOnBlockedHost` may be set to `false`, never to `true`.
 - `allowLocalBinding` may be set to `false`, never to `true`.
 - `macos` and `linux` switches may only be turned off; setting one to `true`
-  is ignored with a warning.
+  (including `linux.allowAllUnixSockets`) is ignored with a warning.
 
 ### Sandbox lists
 
