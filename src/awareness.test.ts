@@ -319,7 +319,7 @@ test("classifier: the prompt flow bullet says the mode judges the asks itself an
   const text = sandboxAwarenessPrompt(mode, { active: true }) ?? "";
   assert.match(text, /judges each against the user's task automatically \(Auto verdict\)/);
   assert.match(text, /A refused verdict is final for this session/);
-  assert.match(text, /docs\/modes\.md#auto-mode/);
+  assert.match(text, /docs\/auto\.md#auto-mode/);
   assert.doesNotMatch(text, /the user is asked for permission automatically/);
   const plain = sandboxAwarenessPrompt({ ...(mode as object), classifier: undefined } as never, { active: true }) ?? "";
   assert.match(plain, /the user is asked for permission automatically/);

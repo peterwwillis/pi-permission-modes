@@ -1,8 +1,31 @@
 # Permissions
 
 The policy engine decides, for every tool call, whether it passes, prompts,
-or is blocked. It is the prompting layer; containment is the OS sandbox
-([sandbox.md](sandbox.md)). SECURITY.md spells out the difference.
+or is blocked. It is the prompting layer.
+
+Containment is the OS sandbox, a separate layer
+([sandbox.md](sandbox.md)). [../SECURITY.md](../SECURITY.md) spells out the difference. A mode
+holds both blocks ([modes.md, Two layers](modes.md#two-layers-sandbox-and-permissions)).
+
+## Contents
+
+- [Surfaces](#surfaces)
+- [Actions](#actions)
+- [Pattern syntax](#pattern-syntax)
+- [Resolution](#resolution)
+- [Bash](#bash)
+  - [Redirects](#redirects)
+  - [Escapes](#escapes)
+  - [Policy and sandbox together](#policy-and-sandbox-together)
+  - [Fallback parser and symlinks](#fallback-parser-and-symlinks)
+- [File tools](#file-tools)
+- [Protected paths](#protected-paths)
+- [Rule reasons](#rule-reasons)
+- [Session approvals](#session-approvals)
+- [Auto and permission prompts](#auto-and-permission-prompts)
+- [Deny and block](#deny-and-block)
+- [Tools and skills](#tools-and-skills)
+- [Hiding tools](#hiding-tools)
 
 ## Surfaces
 
@@ -58,26 +81,42 @@ and does not prompt; writing to them still does.
 
 ## Bash
 
-The command line is parsed with tree-sitter into a real AST. Every command it
-contains, including ones nested in `$(...)`, backticks, subshells, and
+The command line is parsed with tree-sitter into a real AST. Every command
+it contains, including ones nested in `$(...)`, backticks, subshells, and
 `sh|bash -c '...'` scripts (re-parsed recursively), is judged separately
 against the `bash` patterns and the `path` gate, against the joined command
-and each token, so `"path": { "*.env": "deny" }` blocks `cat .env` wherever
-the target appears. Output redirects keep their operator in the joined
-command the `bash` patterns match (`cat a > b`, `cat a >& b`), so a
-read-only whitelist can re-ask writes: `"cat*": "allow", "cat*>*": "ask"`.
-Input redirects (`< file`) join the args without an operator, and descriptor
-duplication or closing (`2>&1`, `>&-`) is not recorded as an output redirect.
-The targets of all redirects are still path-judged. The chain's decision is
-the most restrictive of its commands. Aliases are considered too:
-`"sudo*": "deny"` catches `/usr/bin/sudo id` and `time sudo id`.
+and each token. So `"path": { "*.env": "deny" }` blocks `cat .env` wherever
+the target appears.
 
-Independently of the policy, the analysis detects escapes: a path outside
-the project (and outside the sandbox-writable roots and the mode's
-`sandbox.insideRoots`, [sandbox.md, Inside roots](sandbox.md#inside-roots)),
-or privilege escalation. An escape always prompts, and an approved escape runs
-unsandboxed, since you authorized it. The gate then composes with the
-sandbox state:
+The chain's decision is the most restrictive of its commands. Aliases are
+considered too: `"sudo*": "deny"` catches `/usr/bin/sudo id` and
+`time sudo id`.
+
+### Redirects
+
+Output redirects keep their operator in the joined command the `bash`
+patterns match (`cat a > b`, `cat a >& b`), so a read-only whitelist can
+re-ask writes: `"cat*": "allow", "cat*>*": "ask"`.
+
+Input redirects (`< file`) join the args without an operator. Descriptor
+duplication or closing (`2>&1`, `>&-`) is not recorded as an output
+redirect. The targets of all redirects are still path-judged.
+
+### Escapes
+
+Independently of the policy, the analysis detects escapes:
+
+- a path outside the project (and outside the sandbox-writable roots and
+  the mode's `sandbox.insideRoots`,
+  [sandbox.md, Inside roots](sandbox.md#inside-roots));
+- privilege escalation.
+
+An escape always prompts, and an approved escape runs unsandboxed, since
+you authorized it.
+
+### Policy and sandbox together
+
+The gate then composes with the sandbox state:
 
 | Policy | Sandbox | Result |
 |---|---|---|
@@ -89,30 +128,39 @@ sandbox state:
 | `ask` | disabled for the mode | prompts "Allow bash? (sandbox disabled; ...)" |
 
 Every bash prompt ends with the command it is about, on one line and cut at
-80 characters. A mode with `sandbox.enabled: false` judges the same
-per-command chain; only the escape detection is skipped, since there is no
-sandbox to escape from. When you refuse a prompt, the model is told that the
-user denied the call and not to retry or rephrase it; a rule reason, if the
-matching rule has one, replaces that text.
+80 characters.
 
-If the tree-sitter grammar cannot load, a token-scan heuristic stands in; it
-is not a shell parser (SECURITY.md lists what it misses). A bare filename that
-is a symlink out of the project is resolved and treated as an escape; names
-after a `cd` or behind a glob are judged as written. An in-project symlink to
-an executable outside the project (a venv's `bin/python`) is not an escape.
+A mode with `sandbox.enabled: false` judges the same per-command chain. Only
+the escape detection is skipped, since there is no sandbox to escape from.
+
+When you refuse a prompt, the model is told that the user denied the call
+and not to retry or rephrase it. A rule reason, if the matching rule has
+one, replaces that text ([Rule reasons](#rule-reasons)).
+
+### Fallback parser and symlinks
+
+If the tree-sitter grammar cannot load, a token-scan heuristic stands in. It
+is not a shell parser (SECURITY.md lists what it misses).
+
+A bare filename that is a symlink out of the project is resolved and treated
+as an escape. Names after a `cd` or behind a glob are judged as written. An
+in-project symlink to an executable outside the project (a venv's
+`bin/python`) is not an escape.
 
 ## File tools
 
 `read`, `grep`, `find`, `ls`, `edit`, and `write` are governed by the policy
-engine and the path checks, not by the sandbox. Each call resolves its
-surface, the `path` gate, and the project boundary, then:
+engine and the path checks, not by the sandbox.
 
-- `deny` blocks with `Path "<p>" is blocked by <mode>`; in a read-only mode
+Each call resolves its surface, the `path` gate, and the project boundary,
+then:
+
+- `deny` blocks with `Path "<p>" is blocked by <mode>`. In a read-only mode
   (`sandbox.writable: false`) a denied `edit` or `write` says
   `<mode> allows editing Markdown files only`;
-- `ask` prompts: `Allow read? (<p>)`, or `Outside project - allow read?
-  (<p>)` for a path beyond the boundary, which also offers "Deny and
-  block";
+- `ask` prompts: `Allow read? (<p>)`, or
+  `Outside project - allow read? (<p>)` for a path beyond the boundary,
+  which also offers "Deny and block";
 - a path blocked for the session is refused without a prompt.
 
 Paths are normalized the way pi's own tools open them (`~` expansion, a
@@ -123,14 +171,22 @@ opens. Symlinks are followed.
 
 Unless a mode sets `bypassProtectedPaths` (only YOLO does), `edit` and
 `write` to protected paths are hard-blocked (`Path "<p>" is protected`)
-before any policy rule runs. The set mirrors the sandbox runtime's mandatory
-denies: the directories `.git`, `node_modules`, `.vscode`, `.idea` anywhere in
-a path; `.env` and `.env.*`; `.claude/commands` and `.claude/agents`; and the
-dotfiles `.gitconfig`, `.gitmodules`, `.npmrc`, `.bashrc`, `.bash_profile`,
-`.zshrc`, `.zprofile`, `.profile`, `.ripgreprc`, `.envrc`. Matching is by
-path segment, case-insensitively, on both the literal target and its
-symlink-resolved canonical path, so a link cannot smuggle a write past the
-backstop. This matters most in Build, where the file tools do not prompt.
+before any policy rule runs.
+
+The set mirrors the sandbox runtime's mandatory denies:
+
+- the directories `.git`, `node_modules`, `.vscode`, `.idea` anywhere in a
+  path;
+- `.env` and `.env.*`;
+- `.claude/commands` and `.claude/agents`;
+- the dotfiles `.gitconfig`, `.gitmodules`, `.npmrc`, `.bashrc`,
+  `.bash_profile`, `.zshrc`, `.zprofile`, `.profile`, `.ripgreprc`,
+  `.envrc`.
+
+Matching is by path segment, case-insensitively, on both the literal target
+and its symlink-resolved canonical path, so a link cannot smuggle a write
+past the backstop. This matters most in Build, where the file tools do not
+prompt.
 
 ## Rule reasons
 
@@ -165,51 +221,68 @@ do instead:
 
 When a mode asks, the prompt offers **Allow once / Allow for session / Deny**
 (plus **Allow forever** for tools and skills). "Allow for session" remembers
-that action per mode for the rest of the session. For bash the grant is keyed
-on the command names extracted from the chain, and every name must already be
-granted for a command to pass silently: approving `git` does not cover a
-later `git status && curl ... | sh`; approving that chain grants `git` and
-`curl`. An approved escape is keyed on the exact command string, so a grant
-earned by `cat README.md` never lets `cat ~/.ssh/id_rsa` through. Clear the
-grants with `/perm clear-approvals`.
+that action per mode for the rest of the session.
+
+For bash the grant is keyed on the command names extracted from the chain,
+and every name must already be granted for a command to pass silently.
+Approving `git` does not cover a later `git status && curl ... | sh`;
+approving that chain grants `git` and `curl`.
+
+An approved escape is keyed on the exact command string, so a grant earned
+by `cat README.md` never lets `cat ~/.ssh/id_rsa` through.
+
+Clear the grants with `/perm clear-approvals`.
 
 Session grants are user authority: they can reach past a project config's
 tightened rules.
 
-In Auto mode a classifier answers the asks instead of a prompt; its verdicts
+In Auto mode a classifier answers the asks instead of a prompt (see
+[Auto mode and permission prompts](#auto-and-permission-prompts) below).
+
+## Auto and permission prompts
+
+In Auto mode a classifier answers the asks instead of a prompt. Its verdicts
 are cached per action for the session, a new prompt from you forgets the
 refusals, and `/perm clear-approvals` forgets them all. A session grant you
-gave is honored before any verdict ([modes.md, Auto mode](modes.md#auto-mode)).
+gave is honored before any verdict ([auto.md](auto.md)).
 
 ## Deny and block
 
 A prompt for an out-of-project path (bash or a file tool) offers a fourth
-option, **Deny and block `<path>` for this session**. Plain Deny refuses that
-one call; the agent may try another way, and reads outside the project are
-not contained by the sandbox, so a script that opens the file would succeed.
-Deny and block adds the path to the session's block list: every sandboxed
-command from then on carries it as extra `denyRead` (Linux masks a file with
-`/dev/null`, macOS returns a permission error), the file tools refuse it
-without a prompt, and the awareness section lists the block so the model
-stops probing.
+option, **Deny and block `<path>` for this session**.
+
+Plain Deny refuses that one call. The agent may try another way, and reads
+outside the project are not contained by the sandbox, so a script that opens
+the file would succeed.
+
+Deny and block adds the path to the session's block list:
+
+- every sandboxed command from then on carries it as extra `denyRead` (Linux
+  masks a file with `/dev/null`, macOS returns a permission error);
+- the file tools refuse it without a prompt;
+- the awareness section lists the block so the model stops probing.
 
 Only the exact file or directory named is blocked, never the home directory,
-a system root, or an ancestor of the project or of a writable root; when a
+a system root, or an ancestor of the project or of a writable root. When a
 path cannot be blocked safely the option is not offered. A block is by path:
-a hardlink or an earlier copy elsewhere is not covered. `/perm blocks` lists
-the session's blocks, `/perm unblock <path>` lifts one, `/perm
-clear-approvals` clears them with the grants.
+a hardlink or an earlier copy elsewhere is not covered.
+
+`/perm blocks` lists the session's blocks, `/perm unblock <path>` lifts one,
+`/perm clear-approvals` clears them with the grants.
 
 ## Tools and skills
 
 Any non-builtin tool (an extension's tool, MCP-as-tool in a host that adds
-them) is gated by name on the `tool` surface; skills on the `skill` surface at
-`/skill:<name>`. In Default and Plan a tool or skill with no rule yet prompts
-on first use: Allow once / Allow this session / Allow forever / Deny. "Allow
-forever" persists `<mode>.permission.<tool|skill>.<name>: "allow"` to the
-global config. Build and YOLO allow all tools and skills. Set a mode's `tool`
-or `skill` to `"allow"` to opt out of the first-use prompt, or to `"deny"` to
-block.
+them) is gated by name on the `tool` surface. Skills are gated on the `skill`
+surface at `/skill:<name>`.
+
+In Default and Plan a tool or skill with no rule yet prompts on first use:
+Allow once / Allow this session / Allow forever / Deny. "Allow forever"
+persists `<mode>.permission.<tool|skill>.<name>: "allow"` to the global
+config.
+
+Build and YOLO allow all tools and skills. Set a mode's `tool` or `skill` to
+`"allow"` to opt out of the first-use prompt, or to `"deny"` to block.
 
 The extension's own `request_network_access` prompts on its own and is never
 gated here.
@@ -219,6 +292,8 @@ gated here.
 A mode's `hideTools` list removes those tools from the model before it
 reasons (via pi's active-tools list), so it never attempts them. It only ever
 removes: tools you have off yourself stay off, and switching modes restores
-exactly what the previous mode hid. The list is honored literally, including
-this extension's `show_plan`; a mode with the `"@plan"` prompt that hides it
-gets a warning at load, since that prompt tells the model to call it.
+exactly what the previous mode hid.
+
+The list is honored literally, including this extension's `show_plan`. A
+mode with the `"@plan"` prompt that hides it gets a warning at load, since
+that prompt tells the model to call it.

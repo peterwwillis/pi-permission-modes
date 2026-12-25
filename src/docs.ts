@@ -29,7 +29,7 @@ export const DOC_REFS = {
   toolsAndSkills: "permissions.md#tools-and-skills",
   projectConfig: "configuration.md#project-config",
   outdatedDefaults: "configuration.md#keeping-your-global-config-current",
-  strictHome: "modes.md#strict-home",
+  strictHome: "sandbox.md#strict-home",
   macosGoTls: "troubleshooting.md#macos-go-tls",
   macosLoopback: "troubleshooting.md#macos-loopback-services",
   linuxNamespaces: "troubleshooting.md#nested-sandboxes-on-linux",
@@ -42,7 +42,7 @@ export const DOC_REFS = {
   windowsRevocation: "troubleshooting.md#tls-revocation-on-windows",
   windowsTools: "troubleshooting.md#per-user-tools-on-windows",
   shells: "shells.md#background-shells",
-  autoMode: "modes.md#auto-mode",
+  autoMode: "auto.md#auto-mode",
 } as const;
 
 export type DocRefKey = keyof typeof DOC_REFS;
@@ -59,6 +59,7 @@ export const DOC_FILES = [
   "modes.md",
   "permissions.md",
   "sandbox.md",
+  "auto.md",
   "network.md",
   "troubleshooting.md",
   "shells.md",
@@ -129,7 +130,7 @@ export function docsPromptBlock(dir: string): string {
       "Read it when a sandbox or permission limit blocks a step, or when the user asks about permission modes or this configuration; otherwise leave it. " +
       "A hint of the form `see docs/<file>#<section>` refers to a file in that directory. " +
       "Files: index.md (topic map and commands), configuration.md (files, layers, what a project config may change), modes.md (the stock modes, mode fields, start mode, plan approval), " +
-      "permissions.md (rules, pattern syntax, resolution, protected paths, session grants), sandbox.md (every sandbox key, scratch directory, platforms), " +
+      "auto.md (Auto mode and its classifier), permissions.md (rules, pattern syntax, resolution, protected paths, session grants), sandbox.md (every sandbox key, scratch directory, platforms), " +
       "network.md (allowlist, requesting access, git authentication), troubleshooting.md (one section per error message), shells.md (background shells: run_in_background, bash_output, kill_shell, /shells), architecture.md (for contributors).",
   ].join("\n");
 }

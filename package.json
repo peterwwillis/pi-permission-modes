@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Switchable, user-definable permission modes for the pi coding agent. Each mode pairs an OS-level sandbox (bubblewrap, sandbox-exec, native Windows) with an allow / ask / deny policy for every tool. Default, Plan Mode, Build and YOLO ship; retune them or add your own. Live network prompts, plan approval, background shells with port exposure.",
   "license": "MIT",
-  "author": "Nico Merz <nico.merz@wyna-informatik.ch>",
+  "author": "Peter Willis <pi-permission-modes@peter.mutable.cc>",
   "homepage": "https://github.com/peterwwillis/pi-permission-modes#readme",
   "repository": {
     "type": "git",
