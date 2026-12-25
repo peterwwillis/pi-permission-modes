@@ -67,8 +67,9 @@ shape of the code.
    same for a host, with the commands in flight.
    An approved escape is remembered by tool call id and runs unsandboxed.
 3. **file tools**: a session block refuses first; then `decide` with the
-   surface, the `path` gate, and `external_directory` when the path is
-   outside the project; `ask` prompts, `deny` blocks.
+   surface, the `path` gate, and the out-of-project gate when the path is
+   outside the project (`external_directory_read` / `external_directory_write`
+   when configured, else `external_directory`); `ask` prompts, `deny` blocks.
 4. **web_search, tools, skills**: `decide` on their surfaces; first-use
    prompts can persist "Allow forever" into the global config.
 5. **Execution**: the extension replaces pi's bash tool with one whose

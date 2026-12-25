@@ -45,6 +45,10 @@ export type SurfaceValue = Action | PatternMap;
  *   path                cross-cutting gate over ALL file access (incl. bash args);
  *                       a `path` deny overrides any per-tool allow.
  *   external_directory  the out-of-project (CWD-escape) boundary.
+ *   external_directory_read/write  directional out-of-project gates for the
+ *                       read-only and mutating file tools; when present they
+ *                       take precedence over `external_directory` for that
+ *                       direction (backward compatible fallback).
  *   read/write/edit/grep/find/ls   per-file-tool, matched against `input.path`.
  *   bash                per-command patterns, matched against each extracted
  *                       command name (+ path-like args via path/external_directory).
@@ -55,6 +59,8 @@ export type SurfaceValue = Action | PatternMap;
 export type Surface =
   | "path"
   | "external_directory"
+  | "external_directory_read"
+  | "external_directory_write"
   | "read"
   | "write"
   | "edit"
@@ -70,6 +76,8 @@ export type Surface =
 export const SURFACES: Surface[] = [
   "path",
   "external_directory",
+  "external_directory_read",
+  "external_directory_write",
   "read",
   "write",
   "edit",

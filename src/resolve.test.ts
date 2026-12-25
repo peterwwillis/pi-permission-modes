@@ -109,6 +109,65 @@ test("decide: external_directory folds in only when target is outside", () => {
   assert.equal(decide(m, "read", "/etc/passwd", { isOutside: true }), "ask"); // external_directory:ask folds in
 });
 
+test("decide: directional external_directory surfaces per file-tool direction", () => {
+  const m = mode({
+    path: { "*": "allow" },
+    external_directory: "ask",
+    external_directory_read: "allow",
+    external_directory_write: "ask",
+    read: "allow",
+    grep: "allow",
+    find: "allow",
+    ls: "allow",
+    write: "allow",
+    edit: "allow",
+  });
+  for (const tool of ["read", "grep", "find", "ls"] as const) {
+    assert.equal(decide(m, tool, "/etc/hosts", { isOutside: true }), "allow", tool);
+  }
+  for (const tool of ["write", "edit"] as const) {
+    assert.equal(decide(m, tool, "/etc/hosts", { isOutside: true }), "ask", tool);
+  }
+});
+
+test("decide: directional surface takes precedence over generic in the same layer, generic is the fallback", () => {
+  // Generic allow but write direction asks: directional wins.
+  const strictWrite = mode({ path: { "*": "allow" }, write: "allow", edit: "allow", external_directory: "allow", external_directory_write: "ask" });
+  assert.equal(decide(strictWrite, "write", "/tmp/x", { isOutside: true }), "ask");
+  assert.equal(decide(strictWrite, "edit", "/tmp/x", { isOutside: true }), "ask");
+  // No directional read: falls back to the generic value (here allow).
+  assert.equal(decide(strictWrite, "read", "/tmp/x", { isOutside: true }), "allow");
+  const fallback = mode({ path: { "*": "allow" }, read: "allow", external_directory: "ask", external_directory_write: "allow" });
+  assert.equal(decide(fallback, "read", "/tmp/x", { isOutside: true }), "ask");
+  // Directional deny beats generic allow for reads only.
+  const strictRead = mode({ path: { "*": "allow" }, read: "allow", external_directory: "allow", external_directory_read: "deny" });
+  assert.equal(decide(strictRead, "read", "/tmp/x", { isOutside: true }), "deny");
+  assert.equal(decide(strictRead, "write", "/tmp/x", { isOutside: true }), "allow");
+  // Pattern maps and reasons work on the directional surfaces too.
+  const map = mode({
+    path: { "*": "allow" },
+    read: "allow",
+    external_directory: "ask",
+    external_directory_read: { "*": "allow", "/etc/*": { action: "deny", reason: "no /etc" } },
+  });
+  assert.deepEqual(decideDetailed(map, "read", "/etc/hosts", { isOutside: true }), { action: "deny", reason: "no /etc" });
+  assert.equal(decide(map, "read", "/var/x", { isOutside: true }), "allow");
+});
+
+test("decide: directional external_directory stays tighten-only for project overlays", () => {
+  // Project cannot loosen a global directional ask to allow.
+  const m = mode({ path: { "*": "allow" }, read: "allow", external_directory_read: "ask" });
+  m.projectOverlay = { external_directory_read: "allow" };
+  assert.equal(decide(m, "read", "/etc/hosts", { isOutside: true }), "ask");
+  // Project can add a directional deny, and a generic project deny still tightens a directional allow.
+  const m2 = mode({ path: { "*": "allow" }, read: "allow", external_directory: "ask", external_directory_read: "allow" });
+  m2.projectOverlay = { external_directory_read: "deny" };
+  assert.equal(decide(m2, "read", "/etc/hosts", { isOutside: true }), "deny");
+  const m3 = mode({ path: { "*": "allow" }, read: "allow", external_directory: "ask", external_directory_read: "allow" });
+  m3.projectOverlay = { external_directory: "deny" };
+  assert.equal(decide(m3, "read", "/etc/hosts", { isOutside: true }), "deny");
+});
+
 test("decide: non-file surfaces skip the path gate", () => {
   const m = mode({ path: { "*": "deny" }, web_search: "allow", tool: "allow", skill: "ask" });
   assert.equal(decide(m, "web_search", "query"), "allow"); // path gate does NOT apply

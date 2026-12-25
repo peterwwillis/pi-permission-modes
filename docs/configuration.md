@@ -199,6 +199,8 @@ until the shipped defaults change again.
       "permission": {
         "path": { "*": "allow", "*.env": "deny" },  // cross-cutting gate (deny overrides per-tool allow)
         "external_directory": "ask",                // the out-of-project boundary
+        "external_directory_read": "allow",         // optional read-side override (read/grep/find/ls)
+        "external_directory_write": "ask",          // optional write-side override (write/edit)
         "read": "allow", "grep": "allow", "find": "allow", "ls": "allow",
         "write": "ask", "edit": "ask",
         "bash": { "*": "ask", "sudo*": "deny" },    // matched per command (name + args + output redirects, e.g. `cat a > b`)

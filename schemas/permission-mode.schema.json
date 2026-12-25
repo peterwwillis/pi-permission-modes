@@ -285,6 +285,14 @@
           "$ref": "#/$defs/surfaceValue",
           "description": "Access to paths outside the project."
         },
+        "external_directory_read": {
+          "$ref": "#/$defs/surfaceValue",
+          "description": "Out-of-project access by the read-only file tools (read, grep, find, ls). When configured it takes precedence over external_directory for reads; absent falls back to external_directory. A project may only tighten."
+        },
+        "external_directory_write": {
+          "$ref": "#/$defs/surfaceValue",
+          "description": "Out-of-project access by the mutating file tools (write, edit). When configured it takes precedence over external_directory for writes; absent falls back to external_directory. A project may only tighten."
+        },
         "read": {
           "$ref": "#/$defs/surfaceValue"
         },

@@ -1557,6 +1557,45 @@ test("sandbox.insideRoots: removes the escape prompt for bash only; a project ca
   }
 });
 
+test("directional external_directory: Build-style read allow, write ask, and project tighten-only", { skip }, async () => {
+  const h = await setup({
+    globalConfig: {
+      modes: {
+        build: {
+          permission: {
+            external_directory: "ask",
+            external_directory_read: "allow",
+            external_directory_write: "ask",
+          },
+        },
+      },
+    },
+  });
+  try {
+    await h.perm("build");
+    const outside = path.join(os.homedir(), "perm-outside-test.txt");
+    // Out-of-project reads pass silently in Build with the directional allow.
+    assert.equal(await h.call("read", { path: outside }), undefined);
+    assert.equal(await h.call("ls", { path: path.join(os.homedir(), "perm-outside-dir") }), undefined);
+    assert.equal(h.ctx.prompts.length, 0);
+    // Out-of-project writes still prompt as the directional write surface says.
+    h.ctx.answers.push("Deny");
+    const denied = await h.call("write", { path: outside, content: "x" });
+    assert.equal(denied?.block, true);
+    assert.match(h.ctx.prompts[0]?.title ?? "", /Outside project/);
+    // A project may add a deny on the directional surface, never loosen it.
+    mkdirSync(path.join(h.root, ".pi"), { recursive: true });
+    writeFileSync(path.join(h.root, ".pi/permission-mode.json"), JSON.stringify({ modes: { build: { permission: { external_directory_read: "deny" } } } }));
+    await h.pi.emit("session_start", {}, h.ctx);
+    const blocked = await h.call("read", { path: outside });
+    assert.equal(blocked?.block, true);
+    assert.match(blocked?.reason ?? "", /blocked by/);
+    assert.equal(h.ctx.prompts.length, 1);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("unsandboxed modes judge bash per command: chains, prefixes, quoting, the path gate (#26, #21)", { skip }, async () => {
   const h = await setup({
     globalConfig: {
