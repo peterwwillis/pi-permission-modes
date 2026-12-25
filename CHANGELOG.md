@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.9.0]
+
 ### Added
 - **Linux all-Unix-sockets opt-in (`sandbox.linux.allowAllUnixSockets`).**
   Global-config-only boolean, off by default. When enabled on Linux it
