@@ -14,7 +14,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -69,7 +68,9 @@ test("broker binaries are static and included in the npm package", { skip }, () 
 });
 
 test("sandbox broker allows listed sockets, denies others, and keeps stock mode when the list is empty", { skip }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "perm-broker-int-"));
+  // Keep the fixture outside /tmp/pi: that tree is sandbox-writable and the
+  // extension intentionally drops allowlist entries under writable roots.
+  const dir = mkdtempSync(path.join("/tmp", "perm-broker-int-"));
   const agentPath = path.join(dir, "agent.sock");
   const deniedPath = path.join(dir, "docker.sock");
   const agent = await listenUnix(agentPath);
