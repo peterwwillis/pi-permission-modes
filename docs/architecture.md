@@ -4,6 +4,14 @@ For people who fork the extension or contribute to it. CONTRIBUTING.md has
 the branch model, the dev setup, and the test commands; this file has the
 shape of the code.
 
+## Contents
+
+- [Modules](#modules)
+- [Decision flow](#decision-flow)
+- [Invariants](#invariants)
+- [Tests](#tests)
+- [Adding a config key](#adding-a-config-key)
+
 ## Modules
 
 | File | Role |
@@ -19,11 +27,19 @@ shape of the code.
 | `src/config-load.ts` | Layered `permission-mode.json` loader: stock, global (full authority), project (tighten-only); `profileToConfig`; "Allow forever" persistence |
 | `src/config-audit.ts` | Outdated-default detection against `defaults-history.json`, the once-per-upgrade notice |
 | `src/approvals.ts` | Session-scoped "Allow for session" store and the prompt |
+| `src/keybindings.ts` | Shortcut validation: `modifier+key` syntax, keys a built-in pi shortcut uses, the key bound to both actions |
+| `src/git-auth.ts` | The github.com credential helper that hands git `GITHUB_TOKEN` inside the commands the extension runs |
 | `src/sandbox.ts` | `SandboxController`: runtime lifecycle, per-mode profile, per-command wrap, violation reporting, placeholder cleanup |
+| `src/sandbox-win.ts` | Windows backend helpers: the self-check probe that runs before the sandbox is trusted (SDK-free, unit-tested on any host) |
+| `src/win-paths.ts` | Windows path tokens for the bash escape check: drive letters, Git Bash mounts, UNC shares, PowerShell and cmd variables |
 | `src/network.ts` | Session network state: grants, denies, the open toggle, the live host prompt |
 | `src/awareness.ts` | The `## Sandbox & permissions` system-prompt section (pure) |
 | `src/docs.ts` | Documentation references: the docs directory, the reference table hints point at, the prompt block |
 | `src/scratch.ts` | Per-session scratch directory and the age sweep |
+| `src/shells/shells.ts` | Background shells: registry, lifecycle (start, read, stop, notice), launch and notify injected |
+| `src/shells/tools.ts` | The model's background-shell tools: `bash_output` and `kill_shell` |
+| `src/shells/host-launch.ts` | The host launcher for an unsandboxed background shell (what pi itself would run) |
+| `src/shells/relay.ts` | Port exposure for background shells on Linux: the temporary IPC-channel relay |
 | `src/show-plan.ts`, `src/plan-render.ts`, `src/plan-approval.ts` | The `show_plan` tool, its renderer, one-step plan approval |
 | `src/auto/verdict.ts` | Auto mode, pure: what the classifier is asked (objective, boundary, trail, action), the answer parser, the strictness table, the cache, the circuit breaker, the messages |
 | `src/auto/precheck.ts` | Auto mode: the deterministic checks before the model (denyRead reads, pipe-to-shell, force push, agent-directory writes refuse; resolution and unseen-code facts) |
@@ -111,7 +127,10 @@ shape of the code.
   asserting prompts, blocks, footer text, and session entries. It self-skips
   when the pi SDK is not installed.
 - **Docs guard** (`docs.test.ts`): references, schema coverage, index links,
-  and the hyphen rule for `docs/`.
+  and the hyphen rule for `docs/`. It also checks that the files on disk
+  are exactly `DOC_FILES`, that every `DOC_REFS` anchor exists as a heading,
+  and that the prompt block names every file in at most 4 lines. A heading
+  rename needs `DOC_REFS` in `src/docs.ts` and the document links updated.
 
 ## Adding a config key
 
@@ -121,8 +140,9 @@ shape of the code.
 3. `src/config-load.ts`: accept it in `sanitizeSandbox` or the mode cleaner,
    decide its tighten-only rule in `tightenSandbox` or `applyProject`, and
    forward it in `profileToConfig` if the runtime consumes it.
-4. `docs/sandbox.md`, `docs/modes.md`, or `docs/configuration.md`: the row
-   (the docs test fails until the key appears).
+4. `docs/sandbox.md`, `docs/modes.md`, `docs/configuration.md` or
+   `docs/auto.md`: the row (the docs test fails until the key appears in
+   `configuration.md`, `modes.md`, `sandbox.md` or `permissions.md`).
 5. If the stock defaults change: append the previous content to
    `defaults-history.json` (CONTRIBUTING.md, "Changing the shipped defaults").
 6. `src/awareness.ts` when the model should know about it; `src/index.ts`

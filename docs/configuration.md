@@ -3,6 +3,22 @@
 Modes are data. Everything the extension does is driven by JSON files that
 layer on top of each other.
 
+## Contents
+
+- [Files](#files)
+- [Top-level keys](#top-level-keys)
+- [Layers](#layers)
+- [Project config](#project-config)
+  - [Top-level keys](#top-level-keys-1)
+  - [Mode fields](#mode-fields)
+  - [Sandbox switches](#sandbox-switches)
+  - [Sandbox lists](#sandbox-lists)
+  - [Network](#network)
+  - [Permission rules and grants](#permission-rules-and-grants)
+- [Keeping your global config current](#keeping-your-global-config-current)
+- [Environment variables](#environment-variables)
+- [Shape](#shape)
+
 ## Files
 
 | Layer | Path | Authority |
@@ -12,19 +28,21 @@ layer on top of each other.
 | Project config | `<project>/.pi/permission-mode.json` | Tighten-only: may only make an existing mode stricter |
 
 The global path is stable and independent of where `pi install` placed the
-extension. All three files share one format; the JSON schema is
-`schemas/permission-mode.schema.json` (also published at
+extension.
+
+All three files share one format. The JSON schema is
+`schemas/permission-mode.schema.json`, also published at
 `https://raw.githubusercontent.com/peterwwillis/pi-permission-modes/main/schemas/permission-mode.schema.json`,
-usable as `$schema` for editor completion).
+usable as `$schema` for editor completion.
 
 `/perm init` writes a full copy of the stock defaults to the global path, so
 you can edit values in place. The file is an overlay: whatever it omits
 follows the shipped defaults, so deleting values you never meant to change is
 the simplest way back to stock behavior.
 
-A missing or unparsable file is reported at session start and ignored; the
-extension never runs without a configuration (a stock copy is embedded as the
-last fallback).
+A missing or unparsable file is reported at session start and ignored. The
+extension never runs without a configuration (a stock copy is embedded as
+the last fallback).
 
 ## Top-level keys
 
@@ -59,38 +77,58 @@ the system prompt describes.
 ## Project config
 
 A `<project>/.pi/permission-mode.json` can only make things stricter, so
-opening an untrusted repository can never weaken your protection. The rules,
-as the loader enforces them (`src/config-load.ts`, `tightenSandbox` and
-`applyProject`):
+opening an untrusted repository can never weaken your protection. The rules
+below are what the loader enforces (`src/config-load.ts`, `tightenSandbox`
+and `applyProject`).
 
-- It cannot add modes, change `defaultMode` or `cycleOrder`, set `statusFormat` or `keyBindings`, or set `plan`.
+### Top-level keys
+
+- It cannot add modes, change `defaultMode` or `cycleOrder`, set
+  `statusFormat` or `keyBindings`, or set `plan`.
 - In `shells` it may turn shells off, lower `maxConcurrent`, or quiet
-  `notify` (`wake` to `note` to `none`); anything looser is ignored with a
+  `notify` (`wake` to `note` to `none`). Anything looser is ignored with a
   warning.
-  Each is ignored with a warning.
-- Per mode, only `sandbox`, `permission` and `classifier` are read. `label`,
-  `color`, `systemPrompt`, `hideTools`, `injectSandboxInfo`, and
+
+### Mode fields
+
+- Per mode, only `sandbox`, `permission` and `classifier` are read.
+- `label`, `color`, `systemPrompt`, `hideTools`, `injectSandboxInfo`, and
   `bypassProtectedPaths` from a project are ignored.
 - In `classifier` it may raise `strictness`, switch `onRefuse` to `ask`, add
   a `restrict` text, or set the block to `false`; `model` and `guidance` are
-  ignored with a warning ([modes.md, Auto mode](modes.md#auto-mode)).
-- `sandbox.enabled` cannot change (neither off nor on). `writable` may be set
-  to `false`, never back to `true`. `askOnBlockedHost` may be set to `false`,
-  never to `true`.
-- `allowWrite`, `allowRead`, `insideRoots`, and `allowUnixSockets` are intersected with the base
-  (a project can only remove writable roots, carve-outs, inside roots, or sockets). `denyRead` and `denyWrite` are
-  unioned (a project can only add denies).
+  ignored with a warning ([auto.md](auto.md)).
+
+### Sandbox switches
+
+- `sandbox.enabled` cannot change (neither off nor on).
+- `writable` may be set to `false`, never back to `true`.
+- `askOnBlockedHost` may be set to `false`, never to `true`.
+
+### Sandbox lists
+
+- `allowWrite`, `allowRead`, `insideRoots`, and `allowUnixSockets` are
+  intersected with the base (a project can only remove writable roots,
+  carve-outs, inside roots, or sockets).
+- `denyRead` and `denyWrite` are unioned (a project can only add denies).
+
+### Network
+
 - `network.allowedDomains` is intersected with the base (a project can only
   narrow the allowlist; an overly broad pattern such as `*` is dropped with a
-  warning). `network.deniedDomains` is unioned.
+  warning).
+- `network.deniedDomains` is unioned.
+
+### Permission rules and grants
+
 - `permission` is attached as a most-restrictive overlay: for every decision,
   the project's rule and the base rule are both resolved and the stricter
   action wins (`deny` over `ask` over `allow`). A project can add `ask` or
   `deny`, never loosen, whatever patterns it uses.
 - Interactive grants are your authority: "Allow for session" and "Allow
   forever" can reach past a project's tightened rules, exactly like approving
-  an out-of-project command. "Allow forever" writes to the global config
-  against the stock+global base; a project's tightening is never baked in.
+  an out-of-project command.
+- "Allow forever" writes to the global config against the stock+global base;
+  a project's tightening is never baked in.
 
 Warnings from the loader start with `permission-mode:` and name the file and
 mode. They never stop the extension: an invalid value fails safe (an unknown
@@ -105,9 +143,9 @@ reach a copy that still carries the old value. Two safeguards cover that:
 - **Outdated-default warnings at session start.** Each value in your global
   file is compared with the current default and with every older default
   shipped since 2.0.0 (`defaults-history.json`, clear-text copies with their
-  version ranges). A value equal to the current default is fine; one that
+  version ranges). A value equal to the current default is fine. One that
   differs from it but equals an older default is reported by field, with
-  both values and the versions it belonged to; one that equals no default is
+  both values and the versions it belonged to. One that equals no default is
   your customization and stays silent. Custom modes never trigger it.
 - **A one-time notice after an upgrade.** When the extension version changes
   and the stock defaults changed between the two versions, users with a
@@ -137,9 +175,9 @@ until the shipped defaults change again.
   "modes": {
     "default": {                        // values here are illustrative - run /perm init for the real defaults
       "label": "Default",
-      "color": "muted",                 // muted | mdLink | accent | error
+      "color": "muted",                 // muted | mdLink | accent | warning | error
       "systemPrompt": "@plan",          // optional; "@plan" = the dated Plan-mode prompt
-      "injectSandboxInfo": true,        // the sandbox boundaries go into the system prompt (default true)
+      "injectSandboxInfo": true,        // the boundaries go into the system prompt (default true; see modes.md)
       "sandbox": {
         "enabled": true,                // false = bash runs unsandboxed (YOLO-style)
         "writable": true,               // false = bash runs read-only (Plan-style)

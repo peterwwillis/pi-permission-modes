@@ -106,7 +106,7 @@ your own ([docs/modes.md](docs/modes.md)).
 | **Default** | Confirm every `bash`/`edit`/`write`; reads are free. Approved **in-project** `bash` runs **sandboxed** (writes confined to the project). |
 | **Plan Mode** | Reads are free; in-project `bash` runs **sandboxed read-only**, so only read commands work. The one mutation allowed without confirmation is creating or editing **Markdown** inside the project. A system-prompt addition steers the model to write a plan to `plan/<date>_<description>.md`, render it with the **`show_plan`** tool, and hand over: an **Accept / Decline** prompt follows the plan ([approving a plan](docs/modes.md#approving-a-plan)). |
 | **Build** | Reads, writes, and `bash` **inside the project** run with no confirmation; in-project `bash` runs **sandboxed**. |
-| **Auto** | Build, but what Build would ask you about is **judged by a classifier** (a small side model call) against your task: a green check or a red cross in the conversation instead of a prompt. The judge never sees the agent's reasoning or tool output; a refusal is final until you say otherwise ([docs/modes.md](docs/modes.md#auto-mode)). |
+| **Auto** | Build, but what Build would ask you about is **judged by a classifier** (a small side model call) against your task: a green check or a red cross in the conversation instead of a prompt. The judge never sees the agent's reasoning or tool output; a refusal is final until you say otherwise ([docs/auto.md](docs/auto.md)). |
 | **YOLO** | Never prompts, never sandboxes, no protected-path backstop. Can do anything the current user can. |
 
 In every mode except YOLO: **out-of-project** access prompts; `bash` that
@@ -318,9 +318,10 @@ persistence still writes concrete values into `modes.<name>`.
 |---|---|
 | [docs/index.md](docs/index.md) | Topic map, commands and shortcuts |
 | [docs/configuration.md](docs/configuration.md) | Files, layers, what a project config may change, keeping the global config current |
-| [docs/modes.md](docs/modes.md) | The stock modes, mode fields, start mode, plan approval, Auto mode and its classifier, your own modes, strict home |
+| [docs/modes.md](docs/modes.md) | The stock modes, mode fields, start mode, plan approval, your own modes |
+| [docs/auto.md](docs/auto.md) | Auto mode and its classifier |
 | [docs/permissions.md](docs/permissions.md) | Rules, pattern syntax, resolution, bash gating, protected paths, session grants, Deny and block |
-| [docs/sandbox.md](docs/sandbox.md) | Every sandbox key, scratch directory, violations, placeholders, platforms |
+| [docs/sandbox.md](docs/sandbox.md) | Every sandbox key, scratch directory, strict home, violations, placeholders, platforms |
 | [docs/network.md](docs/network.md) | Allowlist, requesting access, grants, git authentication |
 | [docs/shells.md](docs/shells.md) | Background shells: `run_in_background`, `bash_output`, `kill_shell`, `/shells`, notices, port exposure |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | One section per error message |
