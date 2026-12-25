@@ -6,6 +6,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Path-scoped Unix sockets on Linux.** `sandbox.allowUnixSockets` now works on
+  Linux through a seccomp-notify broker (Rust reference implementation in
+  `native/pi-sock-broker/`; static musl x86_64/aarch64 binaries built in CI
+  and shipped in the core npm package). It mediates
+  `connect()` only, exact-matches absolute `AF_UNIX` paths, pins allowlist
+  inodes, and blocks datagram/abstract sockets. Needs Linux 5.9+, x86_64 or
+  aarch64, and `yama.ptrace_scope <= 1`; otherwise the key stays a no-op with
+  a warning. Global config `unixSocketBroker` may point to an alternative
+  executable; a project config cannot set it. See docs/sandbox.md (Unix
+  sockets) and docs/adrs/0002-path-scoped-linux-unix-socket-broker.md.
+
 ## [2.9.0]
 
 ### Added

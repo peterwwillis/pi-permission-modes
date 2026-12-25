@@ -14,7 +14,6 @@ sandbox.json
 # (package.json pi.video), not in the repo
 *.mp4
 
-# Private security reports / patch files (never commit — may contain
-# reporter PII or an unreleased exploit writeup)
-*.patch
-0001-*.md
+# Rust build output for the Linux Unix socket broker; CI builds bin/ before npm publish
+native/*/target/
+/bin/

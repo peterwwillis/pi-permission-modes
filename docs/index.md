@@ -26,7 +26,9 @@ what you read to change the configuration.
 
 Related files in the repository root: [SECURITY.md](../SECURITY.md) (threat
 model and known limitations), [CHANGELOG.md](../CHANGELOG.md),
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+[CONTRIBUTING.md](../CONTRIBUTING.md). Linux Unix socket broker research:
+[research notes](research/path-scoped-unix-sockets.md),
+[ADR 0002](adrs/0002-path-scoped-linux-unix-socket-broker.md).
 
 ## Commands and shortcuts at a glance
 

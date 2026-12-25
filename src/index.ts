@@ -1353,7 +1353,13 @@ export default async function (pi: ExtensionAPI) {
             : []),
           ...(m.sandbox.allowUnixSockets?.length
             ? [
-                `Unix sockets: ${c.network.allowUnixSockets?.join(", ") || "(none: every entry is unset, relative or missing)"}${process.platform === "darwin" ? "" : " (macOS only, no effect here)"}`,
+                `Unix sockets: ${c.network.allowUnixSockets?.join(", ") || "(none: every entry is unset, relative or missing)"}${
+                  process.platform === "darwin"
+                    ? ""
+                    : sandbox.linuxBrokerPath
+                      ? ` (Linux broker: ${sandbox.linuxBrokerPath})`
+                      : ` (no Linux broker${sandbox.linuxBrokerUnavailableReason ? `: ${sandbox.linuxBrokerUnavailableReason}` : "; macOS only"})`
+                }`,
               ]
             : []),
           `Deny write:  ${c.filesystem?.denyWrite?.join(", ") || "(none)"}`,
@@ -1767,6 +1773,7 @@ export default async function (pi: ExtensionAPI) {
       // outside the allowlist; unknown hosts prompt via askNetHost.
       askHost: (host, port) => net.decide(host, port, askNetHost),
       keepWritable: scratchDir ? [scratchDir] : [],
+      unixSocketBroker: config.unixSocketBroker,
       adopt: handoff?.runtime,
       adoptedShells: handoff ? () => handoff.shells.running().length : undefined,
     });
@@ -1905,6 +1912,7 @@ export default async function (pi: ExtensionAPI) {
       shells: shells !== undefined && shellsCfg().enabled,
       scratchDir,
       platform: process.platform,
+      linuxBroker: sandbox.linuxBrokerPath !== undefined,
       windowsLoopback: sandbox.windowsStatus()?.loopbackInstalled,
       windowsProfileRead: sandbox.windowsStatus()?.profileRead,
     });

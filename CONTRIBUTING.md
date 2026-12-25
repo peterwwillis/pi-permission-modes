@@ -4,9 +4,10 @@ Thanks for your interest in improving `permission-mode`!
 
 ## Branches
 
-- **`dev`** is where development happens. Open pull requests against `dev`.
-- **`main`** holds the latest release, the same code npm serves. It moves
-  only when a release is cut (or for an urgent fix, released right away).
+- **`dev`** is where development happens.
+- **`main`** holds the latest release, the same code npm serves. Open pull
+  requests against main branch. It moves only when a release is cut (or for
+  an urgent fix, released right away).
 
 To run the development version yourself:
 

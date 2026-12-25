@@ -68,6 +68,8 @@ export interface AwarenessOptions {
   scratchDir?: string;
   /** `process.platform`; the macOS-only lines render only on "darwin", the Windows ones on "win32". Injected so tests cover each. */
   platform?: NodeJS.Platform;
+  /** Linux: the seccomp-notify Unix socket broker is active. */
+  linuxBroker?: boolean;
   /** Background shells available in this session (`shells.enabled`; default true). */
   shells?: boolean;
   /** Windows: the loopback mode the sandbox was installed with, which is what applies (the mode's `allowLocalBinding` does not). */
@@ -211,8 +213,11 @@ export function sandboxAwarenessPrompt(mode: ModeDef, opts: AwarenessOptions): s
   // On Windows nothing of the profile is readable unless granted, so the
   // keys are out of reach without any deny; elsewhere a deny must cover them.
   const sshUnreadable = win32 ? !grantsSsh(sb.allowRead) || masksSshKeys(sb.denyRead ?? [], sb.allowRead) : masksSshKeys(sb.denyRead ?? [], sb.allowRead);
-  // macOS only: with the agent socket open, keys never need to be read.
-  const sshAgent = platform === "darwin" && (sb.allowUnixSockets ?? []).includes("$SSH_AUTH_SOCK");
+  // macOS, and Linux with the socket broker: with the agent socket open,
+  // keys never need to be read.
+  const sshAgent =
+    (platform === "darwin" || (platform === "linux" && opts.linuxBroker === true)) &&
+    (sb.allowUnixSockets ?? []).includes("$SSH_AUTH_SOCK");
   if (sshUnreadable && sshAgent) {
     lines.push(
       "- SSH key files are unreadable, but the ssh-agent socket is open (sandbox.allowUnixSockets): git over SSH to an allowlisted host authenticates through the agent and the sandbox proxy. " +

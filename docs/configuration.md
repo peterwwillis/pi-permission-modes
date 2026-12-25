@@ -56,6 +56,7 @@ extension never runs without a configuration.
 | `cycleOrder` | string[] | The mode cycle order (with the configured mode shortcut) and the display order. Global only |
 | `statusFormat` | string | Footer template replacing the default layout. Tokens: `%m` mode label, `%M` mode shortcut, `%n` network state, `%N` network shortcut. Semantic colors and a sandbox degradation warning are preserved; other text and unknown tokens pass through. Global only |
 | `keyBindings` | object | `sandbox` and `network` shortcuts: one key, an array of keys, or `[]` to disable. Global only. Keys a built-in pi shortcut uses are rejected with a warning; a key bound to both actions is dropped from `network`. Run `/reload` after editing |
+| `unixSocketBroker` | string | Linux only: absolute path to an alternative Unix socket broker executable, replacing the bundled `pi-sock-broker` binary (the executable implements both the bwrap supervisor and loader roles). Global only; a project config cannot set it. See [sandbox.md, Unix sockets](sandbox.md#unix-sockets) |
 | `modes` | object | Mode name to mode definition ([modes.md, Mode fields](modes.md#mode-fields)) |
 | `groups` | object | Reusable permission fragments; a mode composes them via its `extends` list ([modes.md, Groups](modes.md#groups)) |
 | `plan` | object | Plan approval: `approveMode` (default `build`), `approveMessage` (`{path}` is replaced by the plan path) and `approvePrompt` (default `true`; `false` = no Accept/Decline prompt, approve with `/plan approve [mode]`). Global only ([modes.md, Approving a plan](modes.md#approving-a-plan)) |
@@ -86,8 +87,8 @@ and `applyProject`).
 ### Top-level keys
 
 - It cannot add modes, change `defaultMode` or `cycleOrder`, set
-  `statusFormat` or `keyBindings`, set `plan`, define `groups`, or set
-  `scratch` (the scratch directory template is global only).
+  `statusFormat`, `keyBindings`, or `unixSocketBroker`, set `plan`, define
+  `groups`, or set `scratch` (the scratch directory template is global only).
 - In `shells` it may turn shells off, lower `maxConcurrent`, or quiet
   `notify` (`wake` to `note` to `none`). Anything looser is ignored with a
   warning.

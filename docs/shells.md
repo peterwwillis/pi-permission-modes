@@ -209,9 +209,10 @@ only while something is exposed.
 
 ### How the relay works
 
-The sandbox's seccomp filter blocks the creation of Unix sockets but not
-their use. So the shell is started with a node IPC channel on fd 3 that
-bwrap passes through.
+The sandbox's seccomp filter blocks the creation of Unix sockets when no
+allowlist is active (and the broker allows only listed connects otherwise),
+but not their use of an inherited channel. So the shell is started with a
+node IPC channel on fd 3 that bwrap passes through.
 
 A line in front of the command starts a small relay on the node that runs pi
 (`relay.cjs` next to the shell's log; the fd and the variables are gone for

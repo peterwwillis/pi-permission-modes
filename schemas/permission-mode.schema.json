@@ -36,6 +36,10 @@
       "$ref": "#/$defs/keyBindings",
       "description": "Extension shortcuts. A string or string array binds keys; an empty array disables the shortcut. Ignored in project config."
     },
+    "unixSocketBroker": {
+      "type": "string",
+      "description": "Linux only: absolute path to an alternative Unix socket broker executable, replacing the bundled pi-sock-broker binary. Global config only; ignored in project config."
+    },
     "modes": {
       "type": "object",
       "description": "Map of mode name \u2192 mode definition.",
@@ -249,7 +253,7 @@
           "items": {
             "type": "string"
           },
-          "description": "macOS only. Unix socket paths sandboxed bash may connect to, such as the ssh-agent socket. `~` expands; the entry `$SSH_AUTH_SOCK` is the agent socket pi was started with. Projects may remove entries, never add."
+          "description": "Unix socket paths sandboxed bash may connect to, such as the ssh-agent socket. macOS: Seatbelt path allowlist. Linux: enforced by the seccomp-notify broker for connect() only. `~` expands; the entry `$SSH_AUTH_SOCK` is the agent socket pi was started with. Projects may remove entries, never add."
         },
         "macos": {
           "type": "object",

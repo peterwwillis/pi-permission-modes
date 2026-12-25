@@ -258,17 +258,28 @@ so. On Linux the sandbox's loopback is its own, and nothing is reachable
 either way.
 
 **Unix sockets widen the sandbox on purpose, on macOS (path-scoped) and
-Linux (all or nothing).** `sandbox.allowUnixSockets` (global config only; a
-project may remove entries, never add one) lets sandboxed commands connect
-to and bind the named socket paths, which the macOS sandbox otherwise refuses
+Linux (path-scoped via the broker, or all or nothing via the switch).**
+`sandbox.allowUnixSockets` (global config only; a project may remove entries,
+never add one) lets sandboxed commands connect to and bind the named socket
+paths, which the macOS sandbox otherwise refuses
 ([docs/sandbox.md, Unix sockets](docs/sandbox.md#unix-sockets)).
 
 The usual entry is the ssh-agent socket (`$SSH_AUTH_SOCK`). Every key loaded
 in the agent then signs for any sandboxed command towards any host the
-allowlist permits. The runtime matches a path and everything beneath it, so
-naming a directory or `~` opens every socket under it. Name one socket
-path, load only the keys the sandbox may reach, or keep git on HTTPS with a
-scoped token. Linux and Windows ignore the key.
+allowlist permits. On macOS, the runtime matches a path and everything
+beneath it, so naming a directory or `~` opens every socket under it. Name
+one socket path, load only the keys the sandbox may reach, or keep git on
+HTTPS with a scoped token. Windows ignores the key.
+
+On Linux the key is enforced by a seccomp-notify broker in the extension
+(kernel 5.9+, x86_64/aarch64, `yama.ptrace_scope <= 1`; otherwise the key has
+no effect). Only `connect()` is allowed, and only for absolute paths that
+match an allowlist entry exactly; datagram and abstract sockets stay denied.
+The broker is a userspace component in the connect path and runs with your
+rights. Entries inside a sandbox-writable root are ignored so the sandbox
+cannot replace the socket file. `unixSocketBroker` in the global config can
+point to another executable; that binary runs with your rights outside the
+sandbox, so keep it outside sandbox-writable paths and trust it.
 
 ### Platform switches that widen the sandbox
 
@@ -297,7 +308,9 @@ the switch for one mode only where that is not offered.
 `sandbox.linux.allowAllUnixSockets` is off unless set, global-config only (a
 project may turn it off, never on), and without effect elsewhere. It is
 Linux-only because Linux's seccomp filter cannot limit sockets by path;
-macOS already has the path-scoped `sandbox.allowUnixSockets` list. It makes
+macOS has the path-scoped `sandbox.allowUnixSockets` list, and the Linux
+broker provides a path-scoped allowlist when available, while this switch
+is the all-or-nothing opt-in. It makes
 the runtime skip its Unix-socket seccomp filter on Linux, so every sandboxed
 command can connect to every Unix socket the user can access: 1Password
 desktop support, the ssh-agent, D-Bus and desktop services, and the Docker

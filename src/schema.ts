@@ -176,11 +176,13 @@ export interface SandboxProfile {
    */
   unsandboxedCommands?: string[];
   /**
-   * macOS only. Unix socket paths sandboxed bash may connect to and bind
-   * (Seatbelt `subpath`), e.g. the ssh-agent socket. `~` expands, and the
-   * entry `$SSH_AUTH_SOCK` stands for the agent socket pi was started with.
-   * Forwarded, resolved, as the runtime's `network.allowUnixSockets`.
-   * Global config only; a project may remove entries, never add.
+   * Unix socket paths sandboxed bash may connect to, e.g. the ssh-agent
+   * socket. `~` expands, and the entry `$SSH_AUTH_SOCK` stands for the agent
+   * socket pi was started with. macOS: forwarded, resolved, as the runtime's
+   * `network.allowUnixSockets` (Seatbelt `subpath`, connect and bind). Linux:
+   * enforced by the seccomp-notify broker for `connect()` only; entries under
+   * a sandbox-writable root are ignored. Global config only; a project may
+   * remove entries, never add.
    */
   allowUnixSockets?: string[];
   /**
@@ -381,6 +383,11 @@ export interface PermissionModeConfig {
   statusFormat?: string;
   /** Extension shortcuts. Project configs cannot override them. */
   keyBindings: PermissionKeyBindingConfig;
+  /**
+   * Linux only: replace the bundled Unix socket broker executable with this
+   * absolute path. Global config only; a project config cannot set it.
+   */
+  unixSocketBroker?: string;
 }
 
 /** Sentinel a mode's `systemPrompt` can use to request the Plan-mode prompt. */

@@ -30,6 +30,7 @@ shape of the code.
 | `src/keybindings.ts` | Shortcut validation: `modifier+key` syntax, keys a built-in pi shortcut uses, the key bound to both actions |
 | `src/git-auth.ts` | The github.com credential helper that hands git `GITHUB_TOKEN` inside the commands the extension runs |
 | `src/sandbox.ts` | `SandboxController`: runtime lifecycle, per-mode profile, per-command wrap, violation reporting, placeholder cleanup |
+| `src/sock-broker.ts` | Linux Unix socket broker: executable resolution, kernel probe, per-command supervisor env; the Rust binary lives in `native/pi-sock-broker/` with `bin/linux-*/pi-sock-broker` |
 | `src/sandbox-win.ts` | Windows backend helpers: the self-check probe that runs before the sandbox is trusted (SDK-free, unit-tested on any host) |
 | `src/win-paths.ts` | Windows path tokens for the bash escape check: drive letters, Git Bash mounts, UNC shares, PowerShell and cmd variables |
 | `src/network.ts` | Session network state: grants, denies, the open toggle, the live host prompt |
