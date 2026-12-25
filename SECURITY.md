@@ -154,6 +154,25 @@ confirm, any approved out-of-project command, and everything in a mode with
 `sandbox.enabled: false` (YOLO) runs with your full permissions. Treat them
 as fully trusted.
 
+**Approved unsandboxed commands bypass the OS sandbox on purpose.**
+`sandbox.unsandboxedCommands` is a global-config-only list (a project may
+remove entries, never add one) of single simple commands whose command name
+matches an entry exactly (arguments are allowed); they may run without the
+OS sandbox, while the normal bash policy still decides first (`deny` blocks,
+`ask` prompts, `allow` passes). It is intended for a narrow local tool that
+needs a resource the sandbox refuses (a CLI's Unix socket, say). Only a
+single simple command head qualifies: chains, pipes, redirects,
+substitutions, assignments, wrappers, globs, variables and path-spoofed
+heads are rejected, and shells, interpreters, wrappers and privilege
+escalation are refused even if listed. The bypass covers only that matched
+command, never other commands in a chain. Every entry runs with your full
+user rights outside all sandbox confinement (filesystem, network and kernel
+restrictions), so list only exact trusted binaries, never a shell or
+interpreter (`sh`, `bash`, `python`, `node`, ...), and never anything the
+sandbox can write to or replace - a writable program turns the entry into
+arbitrary commands. Keep the list as short as possible
+([docs/sandbox.md, Unsandboxed commands](docs/sandbox.md#unsandboxed-commands)).
+
 **Sandbox and policy are independent.** A mode with `sandbox.enabled: false`
 still honors its explicit bash policy. `bash: ask` prompts before an
 unsandboxed command, and `bash: deny` blocks it. YOLO runs silently because

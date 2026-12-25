@@ -723,6 +723,31 @@ test("permission: directional external_directory surfaces load, merge over group
   q.cleanup();
 });
 
+test("sandbox.unsandboxedCommands: global list kept, wrong type dropped, project may only remove entries, not forwarded to the runtime", () => {
+  const s = sandbox({
+    global: {
+      modes: {
+        build: { sandbox: { unsandboxedCommands: ["termic", "/usr/bin/other"] } },
+        plan: { sandbox: { unsandboxedCommands: "termic" } },
+      },
+    },
+    project: {
+      modes: {
+        build: { sandbox: { unsandboxedCommands: ["termic", "/elsewhere"] } },
+        default: { sandbox: { unsandboxedCommands: ["/elsewhere"] } },
+      },
+    },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.deepEqual(c.modes.build.sandbox.unsandboxedCommands, ["termic"]);
+  assert.deepEqual(c.modes.default.sandbox.unsandboxedCommands, []);
+  assert.equal(c.modes.plan.sandbox.unsandboxedCommands, undefined);
+  assert.ok(s.errors.some((e) => /unsandboxedCommands.*wrong type/.test(e)));
+  assert.ok(!s.errors.some((e) => /unknown sandbox field "unsandboxedCommands"/.test(e)));
+  assert.ok(!("unsandboxedCommands" in profileToConfig(c.modes.build.sandbox)));
+  s.cleanup();
+});
+
 test("sandbox.allowUnixSockets: global list kept, wrong type dropped, project may only remove entries", () => {
   const s = sandbox({
     global: { modes: { build: { sandbox: { allowUnixSockets: ["$SSH_AUTH_SOCK", "/tmp/a.sock"] } }, plan: { sandbox: { allowUnixSockets: "/tmp/a.sock" } } } },

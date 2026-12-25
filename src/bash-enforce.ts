@@ -46,6 +46,11 @@ export interface BashGate {
  *                       unavailable sandbox report their own cause instead, so
  *                       the model is never told a policy story about a
  *                       non-policy block.
+ * @param approvedUnsandboxed true when the command is a single simple command
+ *                       whose head is listed in `sandbox.unsandboxedCommands`.
+ *                       It only bypasses the OS sandbox: deny still blocks and
+ *                       ask still prompts, while allow runs unsandboxed without
+ *                       the generic escape/sandbox-unavailable prompt.
  *
  * Parity with the old decideBash:
  *   - sandbox disabled, action=allow     → allow (runs unsandboxed via execPlan)
@@ -62,6 +67,7 @@ export function bashGate(
   sandboxEnabled: boolean,
   sandboxReady: boolean,
   policyReason?: string,
+  approvedUnsandboxed = false,
 ): BashGate {
   const gate = (kind: BashGateKind, title: string, reason: string, onApproveUnsandboxed: boolean): BashGate => ({
     kind,
@@ -79,6 +85,16 @@ export function bashGate(
   if (!sandboxEnabled) {
     if (action === "ask") {
       return gate("prompt", "Allow bash? (sandbox disabled; command will run unsandboxed)", policyReason ?? deniedByUser("bash command"), true);
+    }
+    return gate("allow", "", "", false);
+  }
+
+  // An explicitly approved unsandboxed command bypasses only the OS sandbox:
+  // the policy action still governs (deny handled above; ask prompts as a
+  // normal policy ask and runs unsandboxed on approval).
+  if (approvedUnsandboxed) {
+    if (action === "ask") {
+      return gate("prompt", "Allow bash?", policyReason ?? deniedByUser("bash command"), true);
     }
     return gate("allow", "", "", false);
   }

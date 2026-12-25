@@ -26,6 +26,17 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reads quiet while writes still prompt:
   `"external_directory": "ask", "external_directory_read": "allow",
   "external_directory_write": "ask"`.
+- **`sandbox.unsandboxedCommands`**: a global-only list of single simple
+  commands whose command name matches an entry exactly (arguments are allowed)
+  and that may run without the OS sandbox, for narrow tools that need a
+  sandbox-blocked resource (such as a local Unix socket). The normal bash
+  policy still applies first (`deny` blocks, `ask` prompts, `allow` passes
+  without the generic escape/sandbox-unavailable prompt). Chains, pipes,
+  redirects, substitutions, assignments, wrappers, globs, variables and
+  path-spoofed heads never qualify, and shells, interpreters, wrappers and
+  privilege escalation are refused. A project config may remove entries,
+  never add them. Entries run with full user rights, so list only trusted
+  binaries that the sandbox cannot write to.
 
 ### Changed
 - README notes the fork starts from upstream `wynainfo/pi-permission-modes`

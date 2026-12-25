@@ -167,6 +167,17 @@ export interface SandboxProfile {
    */
   insideRoots?: string[];
   /**
+   * Commands explicitly allowed to run WITHOUT the OS sandbox (still subject
+   * to the normal bash policy: deny blocks, ask prompts, allow passes). Only a
+   * single simple command whose command name matches an entry exactly
+   * qualifies; arguments are allowed (the match is on the command head only),
+   * while chains, pipes, redirects, substitutions, wrappers, assignments and
+   * path-spoofed heads never do. Global config only; a project may remove
+   * entries, never add. Entries run with full user rights: never list shells
+   * or interpreters, or anything the sandbox can write to.
+   */
+  unsandboxedCommands?: string[];
+  /**
    * macOS only. Unix socket paths sandboxed bash may connect to and bind
    * (Seatbelt `subpath`), e.g. the ssh-agent socket. `~` expands, and the
    * entry `$SSH_AUTH_SOCK` stands for the agent socket pi was started with.

@@ -124,6 +124,7 @@ function sanitizeSandbox(raw: unknown, where: string, onError: OnError): Partial
       case "denyRead":
       case "allowRead":
       case "insideRoots":
+      case "unsandboxedCommands":
       case "allowUnixSockets":
         if (isStringArray(v)) out[k] = v;
         else drop(k);
@@ -1092,6 +1093,9 @@ function tightenSandbox(base: SandboxProfile, rawOver: unknown, where: string, o
   if (over.allowWrite !== undefined) result.allowWrite = intersect(base.allowWrite, over.allowWrite);
   // A root here removes a prompt, so a project may only take roots away.
   if (over.insideRoots !== undefined) result.insideRoots = intersect(base.insideRoots, over.insideRoots);
+  // Unsandboxed commands bypass the OS sandbox: global only, a project may
+  // only remove entries.
+  if (over.unsandboxedCommands !== undefined) result.unsandboxedCommands = intersect(base.unsandboxedCommands, over.unsandboxedCommands);
   // A socket here opens a channel out of the sandbox: same rule.
   if (over.allowUnixSockets !== undefined) result.allowUnixSockets = intersect(base.allowUnixSockets, over.allowUnixSockets);
   if (over.denyRead !== undefined) result.denyRead = union(base.denyRead, over.denyRead);

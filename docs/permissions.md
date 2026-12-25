@@ -165,7 +165,14 @@ Independently of the policy, the analysis detects escapes:
 - privilege escalation.
 
 An escape always prompts, and an approved escape runs unsandboxed, since
-you authorized it.
+you authorized it. The exception is a single simple
+command whose head is explicitly listed in the global-only
+`sandbox.unsandboxedCommands`: it bypasses only the OS sandbox, while the
+normal `bash` policy still applies first (`deny` blocks, `ask` prompts as a
+normal policy ask, `allow` runs unsandboxed without the escape or
+sandbox-unavailable prompt). Chains, pipes, redirects, substitutions,
+wrappers, assignments and path-spoofed heads do not qualify
+([sandbox.md, Unsandboxed commands](sandbox.md#unsandboxed-commands)).
 
 ### Policy and sandbox together
 

@@ -58,7 +58,9 @@ shape of the code.
    detects escapes (an out-of-project path beyond the sandbox-writable
    roots, privilege escalation). `decideBashChain` resolves the policy per
    command, most restrictive across the chain. `bashGate` composes the action
-   with the escape reason and the sandbox state into allow / prompt / block.
+   with the escape reason and the sandbox state into allow / prompt / block
+   (a single simple command listed in `sandbox.unsandboxedCommands` bypasses
+   only the OS sandbox; the policy action still decides).
    A prompt goes through `promptAllow` (session grants, "Deny and block").
    In a mode with a `classifier` block, `promptAllow` asks the judge first
    (`src/auto`): cache, pre-checks, then the model; an allow passes, a

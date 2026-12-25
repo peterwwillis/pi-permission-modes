@@ -1346,6 +1346,9 @@ export default async function (pi: ExtensionAPI) {
           `Session blocks: ${blocked.list().map(displayPath).join(", ") || "(none)"}`,
           `Allow write: ${c.filesystem?.allowWrite?.join(", ") || "(none)"}`,
           ...(m.sandbox.insideRoots?.length ? [`Inside roots: ${m.sandbox.insideRoots.join(", ")} (bash escape heuristic only)`] : []),
+          ...(m.sandbox.unsandboxedCommands?.length
+            ? [`Unsandboxed commands: ${m.sandbox.unsandboxedCommands.join(", ")} (single simple commands; full user rights)`]
+            : []),
           ...(m.sandbox.allowUnixSockets?.length
             ? [
                 `Unix sockets: ${c.network.allowUnixSockets?.join(", ") || "(none: every entry is unset, relative or missing)"}${process.platform === "darwin" ? "" : " (macOS only, no effect here)"}`,
@@ -2020,12 +2023,13 @@ export default async function (pi: ExtensionAPI) {
       // bash surface AND the cross-cutting path gate (joined string + each token,
       // see decideBashCommand), most-restrictive across the chain; detect
       // escapes/privilege.
-      const analysis = await analyzeBash(command, root, bashBounds);
+      const analysis = await analyzeBash(command, root, bashBounds, {}, m.sandbox.unsandboxedCommands);
       // A command no layer matches falls back to "ask" (see decideBashChain).
       const decision =
         analysis.commands.length > 0 ? decideBashChainDetailed(m, analysis.commands) : decideDetailed(m, "bash", command);
-      const gate = bashGate(decision.action, analysis.outsideReason, m.sandbox.enabled, sandbox.ready, decision.reason);
+      const gate = bashGate(decision.action, analysis.outsideReason, m.sandbox.enabled, sandbox.ready, decision.reason, analysis.approvedUnsandboxed);
       if (gate.kind === "block") return { block: true, reason: gate.reason };
+      if (gate.kind === "allow" && analysis.approvedUnsandboxed) approvedUnsandboxed.add(event.toolCallId);
       if (gate.kind === "prompt") {
         // Session approvals are keyed on the extracted command names, and ALL
         // names in a chain must be granted for it to pass silently - "allow git
