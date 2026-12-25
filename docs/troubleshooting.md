@@ -305,7 +305,8 @@ itself, `AppData`) cannot be granted write access, and neither can your
 temporary directory itself or a folder above it. The footer says
 `Windows sandbox off: a write root holds a protected store`; choose a
 narrower directory. A path inside the temporary directory, such as the
-session scratch directory under `%TEMP%\pi`, is granted as usual.
+default Windows session scratch directory under `%TEMP%\pi\<session-id>`, is
+granted as usual.
 
 `Windows sandbox: profile read grant needs /sandbox install` in the footer
 means the grant recorded on this machine is one the runtime refuses to rely

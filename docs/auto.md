@@ -133,7 +133,9 @@ all verdicts.
 
 The same action asked again costs no second call: verdicts are cached per
 action for the session. `/perm verdicts` lists the session's verdicts, and
-`<scratch>/verdicts.log` keeps them with the scores and the latency.
+`<scratch>/verdicts.log` keeps them with the scores and the latency, where
+`<scratch>` is the session's resolved scratch directory
+([sandbox.md, Scratch directory](sandbox.md#scratch-directory)).
 
 When the classifier cannot judge (no model, no key, a timeout of 15 seconds,
 an answer that is not a verdict) the action is refused with a message that

@@ -60,7 +60,7 @@ extension never runs without a configuration.
 | `groups` | object | Reusable permission fragments; a mode composes them via its `extends` list ([modes.md, Groups](modes.md#groups)) |
 | `plan` | object | Plan approval: `approveMode` (default `build`), `approveMessage` (`{path}` is replaced by the plan path) and `approvePrompt` (default `true`; `false` = no Accept/Decline prompt, approve with `/plan approve [mode]`). Global only ([modes.md, Approving a plan](modes.md#approving-a-plan)) |
 | `shells` | object | Background shells: `enabled` (default true), `maxConcurrent` (default 4), `notify` (`wake`, `note`, `none`; default `wake`). A project may only tighten ([shells.md](shells.md#configuration)) |
-| `scratch` | object | Session scratch directory: `dir` is either a fixed path (e.g. `~/.cache/tmp/pi-scratch`) or a template containing `{sessionId}` (e.g. `~/.cache/tmp/pi-{sessionId}`), which expands to the sanitized session id. Must be absolute or start with `~` / `$HOME`, and contain no `..` traversal. Global only; precedence is `PI_PERMISSION_TMPDIR` > `scratch.dir` > platform default ([sandbox.md, Scratch directory](sandbox.md#scratch-directory)) |
+| `scratch` | object | Session scratch directory. `scratch.dir` without `{sessionId}` is a fixed exact path (e.g. `~/.cache/tmp/pi-scratch`) shared by every session, with no session id appended. With `{sessionId}` (e.g. `~/.cache/tmp/sess-{sessionId}`), the token is replaced by the sanitized session id and no other subdirectory is added. Leading `~`/`$HOME` expand; the value must be absolute (or start with them) and contain no `..` traversal. Global only; precedence is `PI_PERMISSION_TMPDIR` (base directory, session id always appended) > `scratch.dir` > platform default (`/tmp/pi/<session-id>` on Linux/macOS, `%TEMP%\pi\<session-id>` on Windows). See [sandbox.md, Scratch directory](sandbox.md#scratch-directory) |
 
 Each mode holds a `sandbox` block ([sandbox.md](sandbox.md)) and a
 `permission` block ([permissions.md](permissions.md)).
@@ -168,8 +168,8 @@ until the shipped defaults change again.
 | Variable | Effect |
 |---|---|
 | `PI_PERMISSION_MODE` | Exported by the extension with the current mode so child pi processes (subagents) adopt it. Read at startup only when no flag or session entry applies |
-| `PI_PERMISSION_TMPDIR` | Overrides the scratch directory base, ahead of the global `scratch.dir` and the platform default (`/tmp/pi`; see [sandbox.md, Scratch directory](sandbox.md#scratch-directory)) |
-| `TMPDIR` | Set inside every bash run to the session's scratch directory |
+| `PI_PERMISSION_TMPDIR` | Overrides the scratch directory base, ahead of the global `scratch.dir` and the platform default. It is a base directory, not a template: the sanitized session id is always appended (`PI_PERMISSION_TMPDIR=/var/scratch` gives `/var/scratch/<session-id>`). `{sessionId}` in this variable is not expanded. The value is resolved to an absolute path. See [sandbox.md, Scratch directory](sandbox.md#scratch-directory) |
+| `TMPDIR` | Set inside every bash run to the resolved session scratch directory (not the base). On Windows `TEMP` and `TMP` point there too |
 
 ## Shape
 
@@ -179,6 +179,7 @@ until the shipped defaults change again.
   "defaultMode": "default",
   "cycleOrder": ["default", "plan", "build", "auto", "yolo"],
   "plan": { "approveMode": "build" },
+  "scratch": { "dir": "~/.cache/tmp/sess-{sessionId}" }, // fixed path or {sessionId} template
   "modes": {
     "default": {                        // values here are illustrative - run /perm init for the real defaults
       "label": "Default",
