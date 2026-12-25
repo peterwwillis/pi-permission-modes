@@ -13,6 +13,7 @@ holds both blocks ([modes.md, Two layers](modes.md#two-layers-sandbox-and-permis
 - [Actions](#actions)
 - [Pattern syntax](#pattern-syntax)
 - [Resolution](#resolution)
+  - [Why the directional surfaces are needed](#why-the-directional-surfaces-are-needed)
 - [Bash](#bash)
   - [Redirects](#redirects)
   - [Escapes](#escapes)
@@ -93,11 +94,34 @@ reads quiet while writes still prompt is:
 
 A surface with no matching rule at all falls back to `ask`.
 
-The boundary has read-only exceptions for the reference material the system
-prompt points at: the mode's sandbox-writable directories, this extension's
-shipped `docs/`, and pi's own docs, examples and README (pi names them by
-absolute path in its prompt). Reading them is not an out-of-project access
-and does not prompt; writing to them still does.
+The boundary (project directory) has read-only exceptions:
+- the mode's sandbox-writable directories
+- this extension's shipped `docs/`
+- pi's own docs, examples and README (pi names them by absolute path in its prompt).
+Reading them is not an out-of-project access and does not prompt; writing to them still does.
+
+### Why the directional surfaces are needed
+
+The engine computes inside/outside per call (`isOutside`) and passes that
+result only to the out-of-project layer. No other setting can express
+"outside the project, reads only":
+
+- Pattern maps match the path string. No pattern can say "outside the
+  project", because the project root is not known in the config and a tool
+  path may be relative or absolute.
+- `external_directory` has one value for both directions, so one outside path
+  gets the same action for a read and a write.
+- The per-tool surfaces (`read`, `write`, `edit`, ...) know the direction, but
+  they apply to every path. `write: ask` also asks for writes inside the
+  project.
+- The sandbox `denyRead`/`allowRead` fields ([sandbox.md, Strict home](sandbox.md#strict-home))
+  govern bash only: file tools are not sandboxed, and `allowRead` is not part
+  of the out-of-project test. `allowWrite` roots count as in-bounds for file
+  tools, but for both reads and writes.
+- A custom mode has the same fields, so it cannot do more.
+
+The directional keys cover only the file tools. Bash keeps using the generic
+`external_directory` gate and its escape handling.
 
 ## Bash
 
