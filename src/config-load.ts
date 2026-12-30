@@ -257,6 +257,8 @@ export interface SandboxConfig {
     allowUnixSockets?: string[];
     /** Linux: skip the seccomp filter that blocks every Unix socket. */
     allowAllUnixSockets?: boolean;
+    /** macOS: allow the WindowServer lookup GPU/Metal device creation needs. */
+    allowMachLookup?: string[];
   };
   filesystem: { denyRead: string[]; allowRead?: string[]; allowWrite: string[]; denyWrite: string[] };
   /** macOS: allow the trustd lookup Go programs need for TLS verification. */
@@ -302,6 +304,10 @@ export function profileToConfig(p: SandboxProfile, platform: NodeJS.Platform = p
       // Default true; the runtime reads the key on macOS only.
       ...(p.allowLocalBinding !== false ? { allowLocalBinding: true } : {}),
       ...(unixSockets.length > 0 ? { allowUnixSockets: unixSockets } : {}),
+      // GPU/Metal: the WindowServer lookup is one half of Metal device creation
+      // (the other, `iokit-open AGXDeviceUserClient`, has no runtime hook yet).
+      // The runtime reads the key under `network` only (sandbox-manager.js).
+      ...(p.macos?.gpu === true ? { allowMachLookup: ["com.apple.windowserver.active"] } : {}),
       ...(platform === "linux" && p.linux?.allowAllUnixSockets === true ? { allowAllUnixSockets: true } : {}),
     },
     ...(p.macos?.enableWeakerNetworkIsolation === true ? { enableWeakerNetworkIsolation: true } : {}),

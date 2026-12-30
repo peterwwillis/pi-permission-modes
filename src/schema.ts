@@ -216,10 +216,12 @@ export const LINUX_KEYS = ["allowNestedUserNamespaces", "allowAllUnixSockets"] a
 export interface MacosOptions {
   /** Let Go programs reach trustd for TLS verification (`enableWeakerNetworkIsolation`). */
   enableWeakerNetworkIsolation?: boolean;
+  /** Allow GPU/Metal device access (MLX, Metal); see docs/sandbox.md. */
+  gpu?: boolean;
 }
 
 /** The keys of `sandbox.macos`, for the loader and the status line. */
-export const MACOS_KEYS = ["enableWeakerNetworkIsolation"] as const;
+export const MACOS_KEYS = ["enableWeakerNetworkIsolation", "gpu"] as const;
 
 /**
  * A reusable permission fragment a mode can compose via `extends`.

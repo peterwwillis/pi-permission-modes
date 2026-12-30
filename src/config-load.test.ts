@@ -1000,6 +1000,38 @@ test("sandbox.macos: global opt-in projects to the runtime under its name; proje
   s.cleanup();
 });
 
+test("sandbox.macos.gpu: global opt-in projects the WindowServer lookup; projects can only turn the switch off", () => {
+  const s = sandbox({
+    global: {
+      modes: {
+        build: { sandbox: { macos: { gpu: true } } },
+        plan: { sandbox: { macos: { gpu: "yes", bogus: true } } },
+        yolo: { sandbox: { macos: { gpu: true } } },
+      },
+    },
+    project: {
+      modes: {
+        build: { sandbox: { macos: { gpu: true } } }, // repeating true: silent
+        default: { sandbox: { macos: { gpu: true } } }, // enabling: warned and ignored
+        plan: { sandbox: { macos: { gpu: false } } }, // false over absent: stays absent, silent
+        yolo: { sandbox: { macos: { gpu: false } } }, // real tightening
+      },
+    },
+  });
+  const c = loadModeConfig(s.cwd, s.agentDir, (m) => s.errors.push(m));
+  assert.deepEqual(c.modes.build.sandbox.macos, { gpu: true });
+  assert.equal(c.modes.default.sandbox.macos?.gpu, undefined);
+  assert.ok(s.errors.some((e) => /cannot enable sandbox\.macos\.gpu/.test(e)));
+  assert.equal(c.modes.plan.sandbox.macos?.gpu, undefined);
+  assert.equal(c.modes.yolo.sandbox.macos?.gpu, false);
+
+  const build = profileToConfig(c.modes.build.sandbox);
+  assert.deepEqual(build.network.allowMachLookup, ["com.apple.windowserver.active"]);
+  const yolo = profileToConfig(c.modes.yolo.sandbox);
+  assert.equal(yolo.network.allowMachLookup, undefined);
+  s.cleanup();
+});
+
 test("sandbox.allowLocalBinding: on unless set; a project may turn it off, never back on; the 2.5.0 spelling sandbox.macos.allowLocalBinding still works", () => {
   const s = sandbox({
     global: {

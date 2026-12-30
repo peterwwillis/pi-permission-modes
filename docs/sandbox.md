@@ -63,6 +63,7 @@ what a project config may do with the key
 | `askOnBlockedHost` | boolean | true | Prompt live when bash tries a host outside the allowlist. `false` denies silently | may set `false` |
 | `allowLocalBinding` | boolean | true | A sandboxed command may listen on local ports and this machine may connect to them while the command runs. On macOS also direct loopback TCP, past the proxy ([Local binding](#local-binding)) | may set `false` |
 | `macos.enableWeakerNetworkIsolation` | boolean | unset | macOS only. Allow the `trustd` lookup Go programs need to verify TLS certificates ([macOS](#macos)) | may set `false` |
+| `macos.gpu` | boolean | unset | macOS only. Allow GPU/Metal device creation (MLX, Metal) - see [GPU / Metal access](#gpu--metal-access) | may set `false` |
 | `linux.allowNestedUserNamespaces` | boolean | unset | Linux only. Let a sandboxed command create user and mount namespaces of its own, for Chromium, Electron, rootless podman ([Linux](#linux)) | may set `false` |
 | `linux.allowAllUnixSockets` | boolean | unset | Linux only. Let every sandboxed command connect to every Unix socket the user can access by skipping the runtime's seccomp helper ([Linux](#linux)) | may set `false` |
 
@@ -548,6 +549,54 @@ switch "weaker network isolation" for that reason
 
 `/sandbox` shows the switch; off macOS it says "no effect here". The
 awareness section tells the model about the Go TLS limit while it is off.
+
+### GPU / Metal access
+
+**`gpu` (`sandbox.macos.gpu`).** Creating a Metal device (Apple Silicon),
+what MLX, Metal compute and GPU-accelerated transcription/TTS need, takes two
+system rights the stock profile denies: `iokit-open` on the GPU driver's
+user-client (`AGXDeviceUserClient`) and a `mach-lookup` on
+`com.apple.windowserver.active`, the daemon that arbitrates the GPU. The
+switch allows the WindowServer lookup in the runtime config (`allowMachLookup`).
+
+⚠️ Known limitation: the `iokit-open AGXDeviceUserClient` line has no hook in
+the runtime yet - it is hard-coded out of the generated profile, so Metal
+device creation still fails with `No Metal device available` until
+`@anthropic-ai/sandbox-runtime` grows an equivalent option. The switch is
+wired now so the runtime change lands as a one-line follow-up.
+
+Cost of the lookup: anything sandboxed can talk to WindowServer; treat it as
+part of the GPU driver's attack surface. Activate only for ML workloads in
+this sandbox, and only in global config - a project may set `false`, never
+`true`.
+
+```jsonc
+"sandbox": {
+  "macos": { "gpu": true }
+}
+```
+
+## Inside roots
+
+The bash analysis reads every path-like argument as a local path, so
+`ssh nas ls /mnt/user` prompts as an escape to `/mnt/user`, and approving it
+runs the command unsandboxed. Exempting `ssh` arguments wholesale would hide
+`ssh -i ~/.ssh/key` and the local side of `scp`. `sandbox.insideRoots` names
+the roots instead:
+
+```jsonc
+"sandbox": { "insideRoots": ["/mnt/user", "/srv/backup"] }
+```
+
+A path under one of them is not an escape: the command neither prompts for
+it nor runs unsandboxed, it runs inside the sandbox like any in-project
+command, so a local write there is still refused by the sandbox and a local
+read is as allowed as any other read. The file tools do not see the list (a
+`read` of `/mnt/user/x` still prompts as outside the project), nothing is
+forwarded to the runtime, and modes with `sandbox.enabled: false` skip the
+escape heuristic anyway. Literal paths, `~` expands, globs are ignored.
+Global config only: a project may remove entries, never add one. `/sandbox`
+lists the roots.
 
 ## Linux
 

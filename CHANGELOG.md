@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **`sandbox.macos.gpu`.** macOS opt-in for GPU/Metal device creation (MLX,
+  Metal): projects the `com.apple.windowserver.active` mach-lookup into the
+  runtime config (`allowMachLookup`). Global config only; a project may set
+  `false`, never `true`. The `iokit-open AGXDeviceUserClient` grant still
+  needs an upstream sandbox-runtime option (see docs/sandbox.md, GPU / Metal
+  access).
+
 ## [2.9.0]
 
 ### Added

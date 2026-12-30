@@ -1334,7 +1334,9 @@ export default async function (pi: ExtensionAPI) {
               ]
             : [`Local binding: ${c.network.allowLocalBinding ? "on" : "off"}${localBindingNote(Boolean(c.network.allowLocalBinding), process.platform)}`]),
           ...(m.sandbox.macos || process.platform === "darwin"
-            ? [`macOS options: enableWeakerNetworkIsolation ${c.enableWeakerNetworkIsolation ? "on" : "off"}${process.platform === "darwin" ? "" : " (macOS only, no effect here)"}`]
+            ? [
+                `macOS options: enableWeakerNetworkIsolation ${c.enableWeakerNetworkIsolation ? "on" : "off"}, gpu ${c.network.allowMachLookup ? "on" : "off"}${process.platform === "darwin" ? "" : " (macOS only, no effect here)"}`,
+              ]
             : []),
           ...(m.sandbox.linux || process.platform === "linux"
             ? [

@@ -260,6 +260,10 @@
               "type": "boolean",
               "description": "Let Go programs (gh, kubectl, terraform, gcloud) verify TLS by allowing the trustd lookup. trustd fetches revocation and issuer URLs outside the proxy, so this is an exfiltration channel."
             },
+            "gpu": {
+              "type": "boolean",
+              "description": "Allow GPU/Metal device creation (MLX, Metal) by allowing the WindowServer lookup. Exposes part of the GPU driver surface; activate only for ML workloads in this sandbox. The iokit-open grant for the GPU driver still needs an upstream sandbox-runtime option."
+            },
             "allowLocalBinding": {
               "type": "boolean",
               "description": "The 2.5.0 spelling of the top-level sandbox.allowLocalBinding; still read, and the top-level value wins when both are set."
